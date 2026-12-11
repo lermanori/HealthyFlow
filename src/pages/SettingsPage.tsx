@@ -268,6 +268,7 @@ export default function SettingsPage() {
   const [exportingAccount, setExportingAccount] = useState(false)
   const [showDeleteAccount, setShowDeleteAccount] = useState(false)
   const requestedCategory = parseSettingsCategory(location.pathname)
+  const settingsHome = location.state?.fromVoiceSettings === true ? '/settings' : '/settings/workspace'
   const activeCategory: SettingsCategoryId = requestedCategory ?? 'account-billing'
   const aiConsentQuery = useQuery({
     queryKey: AI_CONSENT_QUERY_KEY,
@@ -295,14 +296,10 @@ export default function SettingsPage() {
   })
 
   useEffect(() => {
-    if (location.pathname !== '/settings' && requestedCategory === null) {
-      navigate('/settings', { replace: true })
-      return
+    if (location.pathname !== '/settings/workspace' && requestedCategory === null) {
+      navigate('/settings/workspace', { replace: true })
     }
-    if (location.pathname === '/settings' && location.hash === '#features') {
-      navigate('/settings/health-tools', { replace: true })
-    }
-  }, [location.hash, location.pathname, navigate, requestedCategory])
+  }, [location.pathname, navigate, requestedCategory])
 
   const loadRhythm = async () => {
     try {
@@ -782,7 +779,7 @@ After connecting, use HealthyFlow tools to read my Tasks, Habit instances, Calor
         >
           <div className="flex items-start gap-3 xl:hidden">
             <Link
-              to="/settings"
+              to={settingsHome}
               className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg px-2 text-sm font-semibold text-accent hover:bg-accent/10"
             >
               <ArrowLeft className="h-4 w-4" />

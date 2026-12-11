@@ -202,6 +202,7 @@ interface ItemBase {
   duration?: number
   completed: boolean
   scheduledDate: string
+  calendarRequested?: boolean
   createdAt: string
   overdueNotified?: boolean
   rolledOverFromTaskId?: string
@@ -569,7 +570,19 @@ export const signupService = {
 // A Guest's day is not hosted, so every Item read and write below routes to the
 // device when one is signed in. `onDevice` picks the branch; both sides return
 // the same shape, so no page above this line knows which answered.
+export const CALENDAR_INBOX_QUERY_KEY = ['calendar-inbox'] as const
+
 export const taskService = {
+  getCalendarInbox: onDevice(
+    async (userId): Promise<Task[]> => await localServices.getCalendarInbox(userId) as Task[],
+    async (): Promise<Task[]> => {
+      const { data } = await api.get<Task[]>('/tasks')
+      return data.filter((task) => task.type === 'task' && !task.completed && (
+        task.calendarRequested ? !task.syncedToGoogle : !task.startTime
+      ))
+    },
+  ),
+
   getTasks: onDevice(
     (userId, date?: string) => localServices.getTasks(userId, date) as Promise<Task[]>,
     async (date?: string): Promise<Task[]> => {
@@ -835,6 +848,7 @@ export const aiService = {
       assistantContext?: AssistantContext
       calendar?: NonNullable<AssistantContext['calendar']>
       handoff?: WorkoutPlanTalkHandoff
+      captureTasks?: true
       signal?: AbortSignal
     } = {},
   ): Promise<AssistantChatResponse> => {
@@ -847,6 +861,7 @@ export const aiService = {
       assistantContext: options.assistantContext,
       calendar: options.calendar,
       handoff: options.handoff,
+      captureTasks: options.captureTasks,
     }, { signal: options.signal })
     return response.data
   },

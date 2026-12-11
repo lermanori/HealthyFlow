@@ -79,6 +79,7 @@ export const LocalTaskRowSchema = z.looseObject({
   completed: z.boolean().default(false),
   completed_at: nullableString,
   scheduled_date: nullableString,
+  calendar_requested: z.boolean().optional(),
   position: nullableNumber,
   original_habit_id: nullableString,
   habit_target_value: nullableNumber,

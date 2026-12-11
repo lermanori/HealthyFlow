@@ -28,6 +28,7 @@ import {
 
 interface DayTimelineProps {
   heading?: string
+  compactCalendar?: boolean
   dateKey: string
   tasks: Task[]
   calendarEvents?: ExternalCalendarEvent[]
@@ -172,8 +173,12 @@ function localDateKey(date = new Date()): string {
  * persistence must use this exact predicate or the drop indices desync from what
  * is rendered.
  */
+function isAllDayTask(task: Task): boolean {
+  return task.type === 'task' && Boolean(task.calendarRequested && task.scheduledDate && !task.startTime)
+}
+
 function isAnytime(task: Task): boolean {
-  return timelineHour(task) === null
+  return timelineHour(task) === null && !isAllDayTask(task)
 }
 
 function taskDemoId(task: Task): string {
@@ -372,6 +377,7 @@ function TaskDragGrip({
 
 export default function DayTimeline({
   heading = "Today's Schedule",
+  compactCalendar = false,
   dateKey,
   tasks,
   calendarEvents = [],
@@ -390,7 +396,7 @@ export default function DayTimeline({
   supportingContent,
   focusBlockRows = [],
 }: DayTimelineProps) {
-  const [view, setView] = useState<'day' | 'list'>('day')
+  const [view, setView] = useState<'day' | 'list'>(compactCalendar ? 'list' : 'day')
   const [zoomIndex, setZoomIndex] = useState(1)
   const [details, setDetails] = useState<{ kind: 'item' | 'calendar'; id: string; date: string } | null>(null)
   const hourHeight = HOUR_HEIGHTS[zoomIndex]
@@ -414,7 +420,8 @@ export default function DayTimeline({
   const dragSnapshotRef = useRef<DragSnapshot | null>(null)
 
   // Split: anything with an hour goes into the clock, the rest into Anytime.
-  const scheduled = tasks.filter(task => !isAnytime(task))
+  const allDayTasks = tasks.filter(isAllDayTask)
+  const scheduled = tasks.filter(task => !isAnytime(task) && !isAllDayTask(task))
   const anytime = tasks.filter(isAnytime)
   const incompleteAnytime = anytime.filter(task => !task.completed)
   const anytimeWithKnownDuration = incompleteAnytime.filter(
@@ -488,7 +495,7 @@ export default function DayTimeline({
 
   const openItem = (task: Task) => setDetails({ kind: 'item', id: task.id, date: dateKey })
   const openEvent = (event: ExternalCalendarEvent) => setDetails({ kind: 'calendar', id: event.id, date: dateKey })
-  const itemTime = (task: Task) => task.startTime
+  const itemTime = (task: Task) => isAllDayTask(task) ? 'All day' : task.startTime
     ? `${formatClockRange(task.startTime, task.duration).replace(' - ', '–')}${task.duration && task.duration > 0 ? '' : ' · duration not set'}`
     : isStamped(task) ? `logged ${timelineClock(task)}` : task.duration ? `Anytime · ${task.duration} min` : 'Anytime · duration not set'
   const itemBlock = (task: Task, list = false) => <TimelineEntryBlock
@@ -674,6 +681,7 @@ export default function DayTimeline({
           startTime: original.startTime ?? null,
           position: original.position ?? null,
           ...(original.type !== 'habit' ? { scheduledDate: original.scheduledDate ?? null } : {}),
+          ...(original.calendarRequested ? { calendarRequested: true } : {}),
         } as Partial<Task>
         await taskService.updateTask(updated.id, rollbackUpdates)
       }
@@ -696,8 +704,9 @@ export default function DayTimeline({
     }
 
     // Must match how the Anytime list is rendered, or drop indices desync.
-    const originalScheduled = originalTasks.filter(item => !isAnytime(item))
+    const originalScheduled = originalTasks.filter(item => !isAnytime(item) && !isAllDayTask(item))
     const originalAnytime = originalTasks.filter(isAnytime)
+    const originalAllDay = originalTasks.filter(isAllDayTask)
     const zone = destination.droppableId
     let updated: Task | null = null
     let focusId = taskId
@@ -705,7 +714,7 @@ export default function DayTimeline({
     try {
       if (zone === 'anytime') {
         const reorderedAnytime = originalAnytime.filter(item => item.id !== taskId)
-        reorderedAnytime.splice(destination.index, 0, { ...task, startTime: undefined })
+        reorderedAnytime.splice(destination.index, 0, { ...task, startTime: undefined, calendarRequested: false })
         const positionedAnytime = reorderedAnytime.map((item, position) => ({
           ...item,
           startTime: undefined,
@@ -714,11 +723,13 @@ export default function DayTimeline({
         const optimistic = [
           ...originalScheduled.filter(item => item.id !== taskId),
           ...positionedAnytime,
+          ...originalAllDay,
         ]
         onTasksReorder(optimistic)
 
         updated = await taskService.updateTask(taskId, {
           startTime: null,
+          ...(task.calendarRequested ? { calendarRequested: false } : {}),
           position: destination.index,
         })
         focusId = updated.id
@@ -734,6 +745,7 @@ export default function DayTimeline({
           ...originalScheduled.filter(item => item.id !== taskId),
           { ...task, startTime: zone, position: null } as Task,
           ...originalAnytime.filter(item => item.id !== taskId),
+          ...originalAllDay,
         ]
         onTasksReorder(optimistic)
 
@@ -860,17 +872,17 @@ export default function DayTimeline({
       >
         <div
           ref={planGridRef}
-          className="today-plan-grid"
+          className={`today-plan-grid ${compactCalendar && view === 'list' ? 'calendar-agenda' : ''}`}
           style={{ '--today-anytime-height': `${anytimePanelHeight}px`, '--today-hour-height': `${hourHeight}px` } as CSSProperties}
         >
           {/* DOM order deliberately matches mobile: Anytime access, Schedule, supporting context. */}
-          <section ref={anytimePanelRef} className="today-anytime-panel min-w-0" data-demo-id="anytime-backlog" aria-labelledby="anytime-heading">
+          <section ref={anytimePanelRef} className={`today-anytime-panel min-w-0 ${compactCalendar && view === 'list' && anytime.length === 0 ? 'hidden' : ''}`} data-demo-id="anytime-backlog" aria-labelledby="anytime-heading">
             <div className="mb-2 flex min-h-11 items-center justify-between gap-3">
               <div className="min-w-0">
                 <h3 id="anytime-heading" className="text-sm font-semibold uppercase tracking-wider text-ink-muted">
                   Anytime <span className="font-normal normal-case tracking-normal">({anytime.length})</span>
                 </h3>
-                <p className="mt-0.5 text-xs text-ink-muted" data-testid="anytime-summary">
+                {!compactCalendar && <p className="mt-0.5 text-xs text-ink-muted" data-testid="anytime-summary">
                   {incompleteAnytime.length === 0
                     ? 'All complete'
                     : `${incompleteAnytime.length} incomplete`}
@@ -882,7 +894,7 @@ export default function DayTimeline({
                   {missingDurationCount > 0
                     ? ` · ${missingDurationCount} without duration`
                     : ''}
-                </p>
+                </p>}
               </div>
               {anytime.length > 2 && (
                 <button
@@ -956,8 +968,8 @@ export default function DayTimeline({
           </section>
 
           <section className="today-schedule-panel min-w-0 space-y-3" data-demo-id="schedule-section" aria-labelledby="scheduled-heading">
-            <h3 id="scheduled-heading" className="text-sm font-semibold uppercase tracking-wider text-ink-muted">
-              Schedule + obligations
+            <h3 id="scheduled-heading" className={compactCalendar ? "sr-only" : "text-sm font-semibold uppercase tracking-wider text-ink-muted"}>
+              {compactCalendar ? "Scheduled items" : "Schedule + obligations"}
             </h3>
             {view === 'day' ? <>
             <div className="flex items-center justify-between gap-2 text-xs text-ink-muted">
@@ -1045,10 +1057,11 @@ export default function DayTimeline({
               ].sort((a, b) => a.clock.localeCompare(b.clock)).map(row => <div key={row.key} data-timeline-entry={row.key} data-timeline-drag-id={row.key}>{row.render()}</div>)}
             </div>}
 
-            {allDayEvents.length > 0 && (
+            {(allDayEvents.length > 0 || allDayTasks.length > 0) && (
               <div className="space-y-2">
-                <h4 className="text-sm font-medium uppercase tracking-wider text-ink-muted">All-day calendar</h4>
+                <h4 className="text-sm font-medium uppercase tracking-wider text-ink-muted">All day</h4>
                 <div className="space-y-2 rounded-lg bg-card/20 p-3">
+                  {allDayTasks.map(task => <div key={task.id}>{itemBlock(task, true)}</div>)}
                   {allDayEvents.map(event => (
                     <div key={event.id}>{calendarBlock(event, true)}</div>
                   ))}
@@ -1056,10 +1069,10 @@ export default function DayTimeline({
               </div>
             )}
 
-            {tasks.length === 0 && calendarEvents.length === 0 && (
+            {(compactCalendar ? scheduled.length === 0 && allDayTasks.length === 0 : tasks.length === 0) && calendarEvents.length === 0 && (
               <div className="border-y border-line/60 px-3 py-8 text-center text-ink-muted">
-                <p className="text-ink-soft">Nothing planned for this day.</p>
-                <p className="mt-1 text-sm text-ink-muted">Add an Item when you are ready.</p>
+                <p className="text-ink-soft">{compactCalendar ? 'Nothing scheduled.' : 'Nothing planned for this day.'}</p>
+                {!compactCalendar && <p className="mt-1 text-sm text-ink-muted">Add an Item when you are ready.</p>}
               </div>
             )}
           </section>

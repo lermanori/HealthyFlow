@@ -75,6 +75,25 @@ function sync(overrides: Partial<{
   }
 }
 
+it('writes a date-only calendar task as all-day and skips an ordinary Anytime task', async () => {
+  const harness = sync({ events: [] })
+  const result = await reconcileDeviceCalendarItems({
+    items: [
+      { ...item, startTime: null, allDay: true },
+      { ...item, id: 'anytime', startTime: null },
+    ],
+    links: [],
+    sync: harness.api,
+    now: NOW,
+  })
+  assert.equal(result.state, 'connected')
+  assert.equal(harness.upserts.length, 1)
+  assert.deepEqual(harness.upserts[0], {
+    itemId: item.id, eventIdentifier: null, title: item.title, scheduledDate: item.scheduledDate,
+    startTime: '00:00', allDay: true, durationMinutes: item.durationMinutes, location: item.location,
+  })
+})
+
 describe('a change made in iOS Calendar', () => {
   it('is reported for the Local day to absorb, and is not written back over', async () => {
     const harness = sync({

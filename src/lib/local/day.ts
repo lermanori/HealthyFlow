@@ -250,6 +250,7 @@ export type LocalTaskInput = {
   duration?: number | null
   repeat?: 'none' | 'daily' | 'weekly' | null
   scheduledDate?: string | null
+  calendarRequested?: boolean
   habitTarget?: { value: number; unit: string } | null
 }
 
@@ -290,6 +291,7 @@ export async function createLocalTask(userId: string, input: LocalTaskInput): Pr
         : null,
       habit_target_value: input.habitTarget?.value ?? null,
       habit_target_unit: input.habitTarget?.unit ?? null,
+      ...(input.type === 'task' && input.calendarRequested ? { calendar_requested: true } : {}),
       created_at: timestamp,
       updated_at: timestamp,
     })
@@ -382,6 +384,7 @@ export type LocalTaskUpdates = Partial<{
   location: string | null
   duration: number | null
   scheduledDate: string | null
+  calendarRequested: boolean
   position: number | null
   completed: boolean
   overdueNotified: boolean
@@ -395,6 +398,7 @@ function rowOverrides(updates: LocalTaskUpdates): Partial<LocalTaskRow> {
   if (updates.location !== undefined) overrides.location = updates.location
   if (updates.duration !== undefined) overrides.duration = updates.duration
   if (updates.scheduledDate !== undefined) overrides.scheduled_date = updates.scheduledDate
+  if (updates.calendarRequested !== undefined) overrides.calendar_requested = updates.calendarRequested
   if (updates.position !== undefined) overrides.position = updates.position
   if (updates.overdueNotified !== undefined) overrides.overdue_notified = updates.overdueNotified
   if (updates.completed !== undefined) {

@@ -56,6 +56,7 @@ export const DaySummaryItemSchema = z.object({
   repeat: z.enum(['none', 'daily', 'weekly']).nullable(),
   completed: z.boolean(),
   scheduledDate: IsoDateSchema.nullable(),
+  calendarRequested: z.literal(true).optional(),
   createdAt: z.string(),
   overdueNotified: z.boolean(),
   isHabitInstance: z.boolean(),

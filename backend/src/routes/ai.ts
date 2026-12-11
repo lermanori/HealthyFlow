@@ -1,3 +1,4 @@
+import { captureTasksPrompt } from '../capture-prompt'
 import express from 'express'
 import { z } from 'zod'
 import { db } from '../supabase-client'
@@ -148,6 +149,7 @@ const ChatRequest = z.object({
   attachment: ChatAttachment.optional(),
   conversationId: z.string().uuid().optional(),
   handoff: WorkoutPlanTalkHandoffSchema.optional(),
+  captureTasks: z.literal(true).optional(),
   workflow: z.object({
     // 'plan_focused_work' is the Phase 5 alias for plan_work v1 (ADR-0009).
     name: z.enum(['plan_work', 'plan_focused_work']),
@@ -157,6 +159,9 @@ const ChatRequest = z.object({
     anchorDate: z.string().date().optional(),
   }).optional(),
 }).superRefine((value, ctx) => {
+  if (value.captureTasks && (value.workflow || value.handoff || value.attachment || value.messages.length !== 1 || value.messages[0].role !== 'user')) {
+    ctx.addIssue({ code: 'custom', path: ['captureTasks'], message: 'Task capture accepts one text message' })
+  }
   if (value.workflow && !value.conversationId) {
     ctx.addIssue({ code: 'custom', path: ['conversationId'], message: 'A Talk workflow requires a conversation id' })
   }
@@ -558,6 +563,7 @@ router.post('/chat', authenticateToken, async (req: AuthRequest, res) => {
   const parsed = ChatRequest.safeParse(req.body)
   if (!parsed.success) return res.status(400).json({ error: 'Invalid chat input' })
 
+  const { captureTasks } = parsed.data
   const latestMessage = parsed.data.messages[parsed.data.messages.length - 1]
   if (parsed.data.attachment && latestMessage.role !== 'user') {
     return res.status(400).json({ error: 'Attachment must belong to the latest user message' })
@@ -573,7 +579,7 @@ router.post('/chat', authenticateToken, async (req: AuthRequest, res) => {
 
   const timeZone = normalizeTimeZone(req.header('x-client-time-zone'))
   try {
-    const existingWorkflow = parsed.data.conversationId
+    const existingWorkflow = !captureTasks && parsed.data.conversationId
       ? await getTalkWorkflow(userId, parsed.data.conversationId)
       : null
     if (parsed.data.workflow || existingWorkflow) {
@@ -610,9 +616,10 @@ router.post('/chat', authenticateToken, async (req: AuthRequest, res) => {
     })
   }
 
+  const now = new Date()
   const capabilityContext = {
     userId,
-    currentDate: formatLocalDateAtOffset(new Date(), timeZone, 0),
+    currentDate: formatLocalDateAtOffset(now, timeZone, 0),
     calendar: parsed.data.calendar ?? parsed.data.assistantContext?.calendar,
     goals: parsed.data.assistantContext?.goals,
     habitHistory: parsed.data.assistantContext?.habitHistory,
@@ -623,12 +630,24 @@ router.post('/chat', authenticateToken, async (req: AuthRequest, res) => {
         }
       : undefined,
   }
-  const allowedNames = parsed.data.handoff?.intent === 'draft_workout_plan'
-    ? ['add_workout_plan'] as const
-    : undefined
+  const allowedNames = captureTasks
+    ? ['add_task'] as const
+    : parsed.data.handoff?.intent === 'draft_workout_plan'
+      ? ['add_workout_plan'] as const
+      : undefined
   const tools = aiCapabilityTools({ allowedNames }).map((tool) => ({
     ...tool,
-    execute: (args: unknown) => tool.execute(capabilityContext, args),
+    execute: (args: unknown) => {
+      if (!captureTasks || typeof args !== 'object' || args === null || Array.isArray(args)) {
+        return tool.execute(capabilityContext, args)
+      }
+      const task = args as Record<string, unknown>
+      return tool.execute(capabilityContext, {
+        ...task,
+        scheduledDate: task.scheduledDate ?? (task.startTime ? capabilityContext.currentDate : null),
+        calendarRequested: true,
+      })
+    },
   }))
   const messages = parsed.data.messages.map((message, index) => ({
     role: message.role,
@@ -641,12 +660,14 @@ router.post('/chat', authenticateToken, async (req: AuthRequest, res) => {
     userId,
     endpoint: 'ai-chat',
     model: parsed.data.model,
-    systemPrompt: buildChatSystemPrompt(
-      req.header('x-client-time-zone'),
-      new Date(),
-      parsed.data.assistantContext,
-      parsed.data.calendar,
-    ),
+    systemPrompt: captureTasks
+      ? captureTasksPrompt(capabilityContext.currentDate, formatLocalTime(now, timeZone))
+      : buildChatSystemPrompt(
+          req.header('x-client-time-zone'),
+          now,
+          parsed.data.assistantContext,
+          parsed.data.calendar,
+        ),
     messages,
     tools,
     temperature: 0.2,

@@ -20,6 +20,7 @@ export const CapabilityItemSchema = z.object({
   category: CategorySchema.nullable(),
   completed: z.boolean(),
   scheduledDate: z.string().date().nullable(),
+  calendarRequested: z.literal(true).optional(),
   startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable(),
   location: z.string().nullable(),
   duration: z.number().nullable(),

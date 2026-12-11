@@ -119,7 +119,8 @@ const AddTaskInput = z.object({
   duration: z.number().int().positive().optional()
     .describe('Estimated minutes only when the user supplied or clearly implied a duration; otherwise omit it.'),
   startTime: z.string().regex(TIME_RE).nullable().optional(),
-  scheduledDate: z.string().regex(DATE_RE).optional()
+  calendarRequested: z.literal(true).optional(),
+  scheduledDate: z.string().regex(DATE_RE).nullable().optional()
     .describe("The user's local calendar date (YYYY-MM-DD). Omit it for today; never guess today's date. Past dates are refused."),
   requestId: RequestId,
 })
@@ -364,6 +365,7 @@ const taskToClient = (row: any) => ({
   category: row.category ?? null,
   completed: Boolean(row.completed),
   scheduledDate: row.scheduled_date ?? null,
+  ...(row.calendar_requested ? { calendarRequested: true } : {}),
   startTime: row.start_time ? String(row.start_time).slice(0, 5) : null,
   location: row.location ?? null,
   duration: row.duration ?? null,
@@ -863,7 +865,7 @@ function defineCapabilities<const TDefinitions extends Record<string, RawAiCapab
 async function taskRow(input: z.infer<typeof AddTaskInput>, userId: string, type: 'task' | 'habit') {
   if (type === 'task' && input.scheduledDate) refusePastScheduledDate(input.scheduledDate)
   const scheduledDate = type === 'task'
-    ? (input.scheduledDate ?? todayIso())
+    ? (input.scheduledDate === null ? null : input.scheduledDate ?? todayIso())
     : null
   const position = type === 'task' && !input.startTime && scheduledDate
     ? await db.getNextPosition(userId, scheduledDate)
@@ -878,12 +880,13 @@ async function taskRow(input: z.infer<typeof AddTaskInput>, userId: string, type
     duration: input.duration ?? null,
     repeat_type: type === 'habit' ? (input as z.infer<typeof AddHabitInput>).repeat : 'none',
     scheduled_date: scheduledDate,
+    ...(type === 'task' && input.calendarRequested ? { calendar_requested: true } : {}),
     position,
   }
 }
 
 function previewTaskDbRow(input: z.infer<typeof AddTaskInput>, type: 'task' | 'habit') {
-  const scheduledDate = type === 'task' ? (input.scheduledDate ?? todayIso()) : null
+  const scheduledDate = type === 'task' ? (input.scheduledDate === null ? null : input.scheduledDate ?? todayIso()) : null
   return {
     id: uuidv4(),
     user_id: 'preview-user',
@@ -894,6 +897,7 @@ function previewTaskDbRow(input: z.infer<typeof AddTaskInput>, type: 'task' | 'h
     duration: input.duration ?? null,
     repeat_type: type === 'habit' ? (input as z.infer<typeof AddHabitInput>).repeat : 'none',
     scheduled_date: scheduledDate,
+    ...(type === 'task' && input.calendarRequested ? { calendar_requested: true } : {}),
     position: null,
   }
 }

@@ -8,7 +8,7 @@ import {
   type TouchEvent,
 } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { format, addDays, subDays, isSameDay, isBefore } from 'date-fns'
+import { format, addDays, subDays, isSameDay, isBefore, parseISO, isValid } from 'date-fns'
 import {
   AlertTriangle,
   Award,
@@ -1083,8 +1083,16 @@ function RhythmKickoffRow({ kickoff }: { kickoff: DueKickoff }) {
   )
 }
 
-export default function TodayPage() {
-  const [selectedDate, setSelectedDate] = useState(new Date())
+export default function TodayPage({ calendarOnly = false }: { calendarOnly?: boolean }) {
+  const location = useLocation()
+  const [selectedDate, setSelectedDate] = useState(() => {
+    const date = new URLSearchParams(location.search).get('date')
+    if (calendarOnly && date && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      const parsed = parseISO(date)
+      if (isValid(parsed)) return parsed
+    }
+    return new Date()
+  })
   const [now, setNow] = useState(new Date())
   const [editingTask, setEditingTask] = useState<Task | null>(null)
   const [habitDeleteCandidate, setHabitDeleteCandidate] = useState<Task | null>(null)
@@ -1095,7 +1103,6 @@ export default function TodayPage() {
   const [daySetupBannerDismissed, setDaySetupBannerDismissed] = useState(false)
   const daySwipeGesture = useRef<DaySwipeGesture | null>(null)
   const queryClient = useQueryClient()
-  const location = useLocation()
   const navigate = useNavigate()
   // Read once at mount, not inside the error branch: a hook cannot be called
   // conditionally, and the screens below need to know whose day this device holds.
@@ -1142,15 +1149,18 @@ export default function TodayPage() {
     retry: 1,
   })
   const tasksData = useMemo(
-    () => (daySummary?.items ?? []) as Task[],
-    [daySummary?.items]
+    () => {
+      const items = (daySummary?.items ?? []) as Task[]
+      return calendarOnly ? items.filter((item) => item.type === 'task') : items
+    },
+    [calendarOnly, daySummary?.items]
   )
   const calendarEvents = daySummary?.calendar.events ?? []
   const weekStartsOn = (daySummary?.week.weekStartsOn ?? settings?.weekStartsOn ?? 1) as WeekStartsOn
 
   // Focus blocks belong to Work. Today renders the same record and hands every
   // action straight back — it never keeps a copy.
-  const focusBlocks = daySummary?.work.focusBlocks ?? []
+  const focusBlocks = calendarOnly ? [] : daySummary?.work.focusBlocks ?? []
   const focusBlockActions = useTodayFocusBlocks(selectedDateKey)
 
   // The overlay is view state, so it does not survive a reload on its own. The
@@ -1206,6 +1216,7 @@ export default function TodayPage() {
   const { data: rhythm } = useQuery({
     queryKey: ['user-rhythm'],
     queryFn: rhythmService.getRhythm,
+    enabled: !calendarOnly,
     retry: false,
   })
 
@@ -1740,8 +1751,42 @@ export default function TodayPage() {
           </>
         )}
       </div>
-      <SmartReminders />
-      {/* Day-first header: title row + week ribbon */}
+      {!calendarOnly && <SmartReminders />}
+      {calendarOnly ? (
+        <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight text-ink" aria-live="polite">
+              {formatRelativeDate(selectedDate, now)}
+            </h1>
+            <input
+              type="date"
+              aria-label="Calendar date"
+              value={selectedDateKey}
+              onChange={(event) => {
+                const date = parseISO(event.target.value)
+                if (isValid(date)) setSelectedDate(date)
+              }}
+              className="min-h-11 max-w-full bg-transparent text-sm text-ink-muted"
+            />
+          </div>
+          <div className="flex items-center gap-1">
+            {!isViewingToday && (
+              <button type="button" onClick={handleToday} className="min-h-11 px-2 text-sm font-medium text-accent">
+                Today
+              </button>
+            )}
+            <button type="button" onClick={handlePreviousDay} aria-label="Previous day" className="flex h-11 w-11 items-center justify-center rounded-lg border border-line text-ink">
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <button type="button" onClick={handleNextDay} aria-label="Next day" className="flex h-11 w-11 items-center justify-center rounded-lg border border-line text-ink">
+              <ChevronRight className="h-4 w-4" />
+            </button>
+            <Link to={`/add?calendarDate=${selectedDateKey}`} aria-label="Add a task" className="flex h-11 w-11 items-center justify-center rounded-lg border border-line text-ink">
+              <Plus className="h-4 w-4" />
+            </Link>
+          </div>
+        </header>
+      ) : (
       <div className="space-y-3">
         {/* Title + actions */}
         <div className="flex items-start justify-between gap-3">
@@ -1754,8 +1799,7 @@ export default function TodayPage() {
             </h1>
             <p className="text-xs text-ink-muted lg:text-[13px]">
               <time dateTime={selectedDateKey}>{format(selectedDate, 'EEEE, d MMMM')}</time>
-              <span> · </span>
-              {headerSubline}
+              <span> · </span>{headerSubline}
               {!isSameDay(selectedDate, new Date()) && (
                 <button
                   onClick={handleToday}
@@ -1853,16 +1897,18 @@ export default function TodayPage() {
         />
       </div>
 
-      {daySummary && (
+      )}
+
+      {!calendarOnly && daySummary && (
         <DecisionBand
           summary={daySummary}
           nowMinutes={isViewingToday ? now.getHours() * 60 + now.getMinutes() : null}
         />
       )}
-      {DAILY_SIGNALS_ENABLED && <AIRecommendationsBox date={selectedDateKey} />}
-      {isViewingToday && dueKickoff && <RhythmKickoffRow kickoff={dueKickoff} />}
+      {!calendarOnly && DAILY_SIGNALS_ENABLED && <AIRecommendationsBox date={selectedDateKey} />}
+      {!calendarOnly && isViewingToday && dueKickoff && <RhythmKickoffRow kickoff={dueKickoff} />}
 
-      {!daySetupBannerDismissed && settings && settings.onboardingStatus !== 'completed' && (
+      {!calendarOnly && !daySetupBannerDismissed && settings && settings.onboardingStatus !== 'completed' && (
         <section className="flex flex-col gap-3 rounded-xl border border-accent/30 bg-accent/[.06] p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
             <h2 className="text-sm font-semibold text-ink">Set up your day</h2>
@@ -1973,12 +2019,16 @@ export default function TodayPage() {
         />
       )}
 
+      {calendarOnly && daySummary?.calendar.status === 'unavailable' && (
+        <p className="text-sm text-ink-muted" role="status">Connected calendar events could not be loaded.</p>
+      )}
       <DayTimeline
-        heading={formatScheduleHeading(selectedDate, now)}
+        heading={calendarOnly ? "Schedule" : formatScheduleHeading(selectedDate, now)}
+        compactCalendar={calendarOnly}
         dateKey={selectedDateKey}
         tasks={tasksData}
         calendarEvents={calendarEvents}
-        records={timelineRecords}
+        records={calendarOnly ? undefined : timelineRecords}
         focusBlockRows={focusBlocks.map((block) => ({
           id: block.id,
           slot: block.slot,
@@ -2012,7 +2062,7 @@ export default function TodayPage() {
         onEditTask={handleEditTask}
         onDeleteTask={handleDeleteTask}
         onHabitCheckIn={setHabitCheckIn}
-        supportingContent={daySummary ? (
+        supportingContent={!calendarOnly && daySummary ? (
           <DayContextSummary summary={daySummary} enabledSummaries={enabledTodaySummaries} />
         ) : null}
       />

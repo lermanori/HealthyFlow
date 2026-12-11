@@ -56,7 +56,7 @@ export function DaySetup() {
       // land back on the first-run choice screen instead of Today.
       await queryClient.invalidateQueries({ queryKey: ['settings'] })
     }
-    navigate('/')
+    navigate('/today')
   }
 
   const finish = async () => {
@@ -107,7 +107,7 @@ export function DaySetup() {
     await queryClient.invalidateQueries({ queryKey: GOALS_QUERY_KEY })
     await queryClient.invalidateQueries({ queryKey: DAY_SUMMARY_QUERY_KEY })
     toast.success("That's your day set up.")
-    navigate('/')
+    navigate('/today')
   }
 
   return (

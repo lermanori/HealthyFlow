@@ -7,6 +7,8 @@ import AddItemPage from './pages/AddItemPage'
 import WeekViewPage from './pages/WeekViewPage'
 import WorkPage from './pages/WorkPage'
 import SettingsPage from './pages/SettingsPage'
+import SpeakPage from './pages/SpeakPage'
+import VoiceSettingsPage from './pages/VoiceSettingsPage'
 import AdminPage from './pages/AdminPage'
 import CaloriesPage from './pages/CaloriesPage'
 import HealthPage from './pages/HealthPage'
@@ -29,6 +31,7 @@ import FirstRunChoice from './components/DaySetup/FirstRunChoice'
 import LoadingSpinner from './components/LoadingSpinner'
 import { useSettings } from './hooks/useSettings'
 import { useCloudSync } from './hooks/useCloudSync'
+import CalendarInboxPage from './pages/CalendarInboxPage'
 import { useDeviceCalendarSync } from './hooks/useDeviceCalendarSync'
 import {
   MODULE_PRESENTATIONS,
@@ -171,7 +174,16 @@ function App() {
         onRetryDeviceCalendarSync={deviceCalendarStatus.retry}
       >
         <Routes>
-          <Route path="/" element={<HomeGate />} />
+          <Route
+            path="/"
+            element={new URLSearchParams(location.search).has('demo')
+              ? <HomeGate />
+              : <Navigate to="/capture" replace />}
+          />
+          <Route path="/capture" element={<SpeakPage />} />
+          <Route path="/inbox" element={<CalendarInboxPage />} />
+          <Route path="/calendar" element={<TodayPage calendarOnly />} />
+          <Route path="/today" element={<HomeGate />} />
           <Route path="/day-setup" element={<DaySetup />} />
           <Route path="/add" element={<AddItemPage />} />
           <Route path="/week" element={WEEK_VIEW_ENABLED ? <WeekViewPage /> : <Navigate to="/" replace />} />
@@ -181,6 +193,9 @@ function App() {
           <Route path="/assistant" element={<AssistantRedirect />} />
           <Route path="/claim" element={<ClaimAccountPage />} />
           <Route path="/sign-in" element={<SignInPage />} />
+          <Route path="/settings" element={location.hash === '#features'
+            ? <Navigate to="/settings/health-tools" replace />
+            : <VoiceSettingsPage />} />
           <Route path="/settings/*" element={<SettingsPage />} />
           <Route path="/admin" element={user.role === 'admin' ? <AdminPage /> : <Navigate to="/" replace />} />
           {/* The screen was "Token Manager" until #298; old links still land on it. */}

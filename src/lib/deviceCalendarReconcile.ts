@@ -20,6 +20,7 @@ export interface ReconcileItemState {
   title: string
   scheduledDate: string | null
   startTime: string | null
+  allDay?: true
   durationMinutes: number
   location: string | null
   updatedAt: string
@@ -34,6 +35,7 @@ export type ReconcileEventState =
       title: string
       scheduledDate: string
       startTime: string
+      allDay?: true
       durationMinutes: number
       location: string | null
       /** EventKit's `lastModifiedDate`, as an ISO string. */
@@ -71,8 +73,8 @@ function agree(
 ): boolean {
   return item.title === event.title
     && item.scheduledDate === event.scheduledDate
-    && item.startTime === event.startTime
-    && item.durationMinutes === event.durationMinutes
+    && Boolean(item.allDay) === Boolean(event.allDay)
+    && (item.allDay || (item.startTime === event.startTime && item.durationMinutes === event.durationMinutes))
     && (item.location ?? null) === (event.location ?? null)
 }
 

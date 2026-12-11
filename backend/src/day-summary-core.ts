@@ -191,7 +191,7 @@ export function composeDayTaskRows(
  */
 export function isCarryForwardRow(row: any, date: string): boolean {
   if (row.type !== 'task') return false
-  if (row.start_time) return false
+  if (row.start_time || (row.calendar_requested && row.scheduled_date)) return false
   if (row.rolled_over_from_task_id) return false
   if (row.deleted_at) return false
 
@@ -246,6 +246,7 @@ export function itemRowToClient(row: any, progressTotal = 0, context: ItemContex
     repeat,
     completed: Boolean(row.completed),
     scheduledDate: row.scheduled_date ?? row.scheduledDate ?? null,
+    ...(row.calendar_requested || row.calendarRequested ? { calendarRequested: true as const } : {}),
     createdAt: String(row.created_at ?? row.createdAt ?? ''),
     overdueNotified: Boolean(row.overdue_notified ?? row.overdueNotified),
     isHabitInstance: Boolean(

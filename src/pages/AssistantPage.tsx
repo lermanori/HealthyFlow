@@ -4,9 +4,9 @@ import { format } from 'date-fns'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { ChevronDown, History, Image as ImageIcon, MessageCircle, Mic, Paperclip, Pause, Play, Send, Square, Volume2, Wrench, X } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { aiConsentService, aiService, AssistantChatAttachment, AssistantChatAttachmentMetadata, AssistantChatMessage, AssistantChatModel, AssistantContext, AssistantConversation, AssistantPendingAction, AssistantStoredMessage, AssistantToolEvent, calendarService, creditsService, GOALS_QUERY_KEY, HABIT_HISTORY_QUERY_KEY, goalService, pushService, taskService, type AiConsentStatus, type Goal } from '../services/api'
+import { CALENDAR_INBOX_QUERY_KEY, aiConsentService, aiService, AssistantChatAttachment, AssistantChatAttachmentMetadata, AssistantChatMessage, AssistantChatModel, AssistantContext, AssistantConversation, AssistantPendingAction, AssistantStoredMessage, AssistantToolEvent, calendarService, creditsService, GOALS_QUERY_KEY, HABIT_HISTORY_QUERY_KEY, goalService, pushService, taskService, type AiConsentStatus, type Goal } from '../services/api'
 import { GoalCreateInputSchema, GoalUpdateInputSchema } from '../../backend/src/goals-schema'
-import { useDictatedText } from '../hooks/useDictatedText'
+import { DICTATION_LANGUAGES, useDictatedText, useDictationLanguage } from '../hooks/useDictatedText'
 import { PendingActionDeck, type PendingActionView } from '../components/PendingActionCard'
 import { invalidatePendingActionQueries } from '../utils/pendingActionInvalidation'
 import { workTalkContext, type WorkTalkContext } from '../workTalk'
@@ -46,6 +46,7 @@ type TalkRequest = {
   workflow?: { name: 'plan_work'; projectId: string; anchorDate?: string }
   assistantContext?: AssistantContext
   handoff?: WorkoutPlanTalkHandoff
+  captureTasks?: true
   forceMock: boolean
 }
 
@@ -107,18 +108,21 @@ type ComposerAttachment =
   | (Extract<AssistantChatAttachment, { kind: 'image' }> & { previewUrl: string })
   | Extract<AssistantChatAttachment, { kind: 'text' }>
 
-function ConfirmedProposalReceipt({ actions }: { actions: ConversationPendingAction[] }) {
+function ConfirmedProposalReceipt({ actions, captureTasks }: { actions: ConversationPendingAction[]; captureTasks: boolean }) {
   const finished = actions.every((action) => action.status === 'confirmed' || action.status === 'canceled')
-  const confirmedCount = actions.filter((action) => action.status === 'confirmed').length
+  const confirmed = actions.filter((action) => action.status === 'confirmed')
+  const confirmedCount = confirmed.length
   if (!finished || confirmedCount === 0) return null
 
   return (
     <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-accent/30 bg-accent/10 p-3" role="status">
       <span className="text-sm text-ink">
-        {confirmedCount === 1 ? '1 change is on Today.' : `${confirmedCount} changes are on Today.`}
+        {captureTasks
+          ? `${confirmedCount} ${confirmedCount === 1 ? 'task' : 'tasks'} saved.`
+          : confirmedCount === 1 ? '1 change is on Today.' : `${confirmedCount} changes are on Today.`}
       </span>
-      <Link to="/" className="btn-primary inline-flex min-h-11 items-center justify-center px-4 py-2 text-sm">
-        View Today
+      <Link to={captureTasks ? "/inbox" : "/today"} className="btn-primary inline-flex min-h-11 items-center justify-center px-4 py-2 text-sm">
+        {captureTasks ? 'To schedule' : 'View Today'}
       </Link>
     </div>
   )
@@ -620,7 +624,7 @@ function AssistantReasoningStages({ events }: { events: AssistantToolEvent[] }) 
   )
 }
 
-export default function AssistantPage() {
+export default function AssistantPage({ captureTasks = false }: { captureTasks?: boolean }) {
   const queryClient = useQueryClient()
   const location = useLocation()
   const navigate = useNavigate()
@@ -676,7 +680,10 @@ export default function AssistantPage() {
   const [activeConversationId, setActiveConversationId] = useState<string>(() => crypto.randomUUID())
   const [messages, setMessages] = useState<ConversationMessage[]>([])
   const [showEarlierHistory, setShowEarlierHistory] = useState(false)
-  const [talkMode, setTalkMode] = useState<TalkMode>('chat')
+  const [savingCapture, setSavingCapture] = useState(false)
+  const savingCaptureRef = useRef(false)
+  const [talkMode, setTalkMode] = useState<TalkMode>(captureTasks ? 'voice' : 'chat')
+  const [dictationLanguage, setDictationLanguage] = useDictationLanguage()
   const [draft, setDraft] = useState(() => {
     if (workContext) return workContext.prompt
     if (signalContext) return dailySignalTalkPrompt(signalContext)
@@ -716,7 +723,13 @@ export default function AssistantPage() {
     dictationError,
     dictationStatus,
     toggleDictation,
-  } = useDictatedText({ text: draft, setText: setDraft, disabled: isSending })
+  } = useDictatedText({
+    text: draft,
+    setText: setDraft,
+    disabled: isSending,
+    language: captureTasks ? dictationLanguage : undefined,
+  })
+  const isDictating = isListening || isPreparing
 
   // Router state is a one-shot handoff. Replace only the current history entry
   // so Back still returns to the source page and refresh cannot replay context.
@@ -736,6 +749,15 @@ export default function AssistantPage() {
   useLayoutEffect(() => {
     const input = inputRef.current
     if (!input) return
+
+    if (captureTasks && talkMode === 'voice' && !showEarlierHistory) {
+      input.style.removeProperty('height')
+      input.style.removeProperty('overflow-y')
+      if (document.activeElement === input && input.selectionStart === input.value.length) {
+        input.scrollTop = input.scrollHeight
+      }
+      return
+    }
 
     const resizeInput = () => {
       const styles = window.getComputedStyle(input)
@@ -771,7 +793,7 @@ export default function AssistantPage() {
       resizeObserver.disconnect()
       window.cancelAnimationFrame(frame)
     }
-  }, [draft])
+  }, [captureTasks, draft, isHistoryLoaded, showEarlierHistory, talkMode])
 
   useLayoutEffect(() => {
     const frame = window.requestAnimationFrame(() => {
@@ -927,7 +949,10 @@ export default function AssistantPage() {
           setActiveConversationId(firstConversation.id)
           setMessages(firstConversation.messages)
           setModel(firstConversation.model)
-          setTalkMode('chat')
+          const hasPendingTasks = firstConversation.messages.some((message) => message.pendingActions?.some(
+            (action) => action.capability === 'add_task' && action.status !== 'confirmed' && action.status !== 'canceled',
+          ))
+          setTalkMode(captureTasks && !hasPendingTasks ? 'voice' : 'chat')
         } else {
           setTalkMode('voice')
         }
@@ -948,7 +973,10 @@ export default function AssistantPage() {
           setActiveConversationId(firstConversation.id)
           setMessages(firstConversation.messages)
           setModel(firstConversation.model)
-          setTalkMode('chat')
+          const hasPendingTasks = firstConversation.messages.some((message) => message.pendingActions?.some(
+            (action) => action.capability === 'add_task' && action.status !== 'confirmed' && action.status !== 'canceled',
+          ))
+          setTalkMode(captureTasks && !hasPendingTasks ? 'voice' : 'chat')
         } else {
           setTalkMode('voice')
         }
@@ -963,7 +991,7 @@ export default function AssistantPage() {
       canceled = true
       flushPendingConversationSave()
     }
-  }, [demoSession, flushPendingConversationSave, queueConversationSave])
+  }, [captureTasks, demoSession, flushPendingConversationSave, queueConversationSave])
 
   useEffect(() => {
     if (!isHistoryLoaded) return
@@ -1142,7 +1170,8 @@ export default function AssistantPage() {
       const response = await aiService.chat(request.messages, request.model, request.attachment, {
         conversationId: request.conversationId,
         workflow: request.workflow,
-        ...await chatContextWithCalendar(request.assistantContext, request.messages),
+        ...(request.captureTasks ? {} : await chatContextWithCalendar(request.assistantContext, request.messages)),
+        captureTasks: request.captureTasks,
         handoff: request.handoff,
         signal: controller.signal,
       })
@@ -1243,7 +1272,7 @@ export default function AssistantPage() {
       createdAt: new Date().toISOString(),
     }
     const nextMessages = boundedChatContext([
-      ...baseMessages,
+      ...(captureTasks ? [] : baseMessages),
       { role: 'user' as const, content: userContent },
     ])
 
@@ -1272,9 +1301,10 @@ export default function AssistantPage() {
       model: requestModel,
       attachment: requestAttachment,
       conversationId: options.conversationId ?? activeConversationId,
-      workflow: options.workflow ?? workContext?.workflow,
-      assistantContext,
-      handoff: handoffContext?.intent === 'draft_workout_plan' ? handoffContext : undefined,
+      workflow: captureTasks ? undefined : options.workflow ?? workContext?.workflow,
+      assistantContext: captureTasks ? undefined : assistantContext,
+      captureTasks: captureTasks ? true : undefined,
+      handoff: !captureTasks && handoffContext?.intent === 'draft_workout_plan' ? handoffContext : undefined,
       forceMock: Boolean(options.forceMock),
     })
   }
@@ -1293,7 +1323,7 @@ export default function AssistantPage() {
     } = {}
   ) => {
     const trimmed = content.trim()
-    if ((!trimmed && !messageAttachment) || activeRequestRef.current || aiConsentCheckRef.current) return
+    if ((captureTasks && isDictating) || (!trimmed && !messageAttachment) || activeRequestRef.current || aiConsentCheckRef.current) return
     await runAfterAiConsent(
       () => performSendMessage(
         content,
@@ -1504,7 +1534,10 @@ export default function AssistantPage() {
         )
       )
       const response = await aiService.confirmChatAction(actionId, args)
-      await applyConfirmedTalkActionToLocalDay(response.action, response.result)
+      const storedLocally = await applyConfirmedTalkActionToLocalDay(response.action, response.result)
+      if (captureTasks && isNativeIOS && !storedLocally) {
+        throw new Error('The task could not be saved on this iPhone.')
+      }
       await invalidatePendingActionQueries(queryClient, response.action)
       toast.success('Action confirmed')
       setMessages((current) => current.map((message) =>
@@ -1524,6 +1557,19 @@ export default function AssistantPage() {
             }
           : message
       ))
+      if (captureTasks) {
+        await queryClient.invalidateQueries({ queryKey: CALENDAR_INBOX_QUERY_KEY })
+        if (!storedLocally && typeof response.action.args.scheduledDate === 'string') {
+          try {
+            await calendarService.syncTimedTasks(response.action.args.scheduledDate)
+          } catch {
+            toast('Task saved. Calendar sync is pending.')
+          } finally {
+            await queryClient.invalidateQueries({ queryKey: CALENDAR_INBOX_QUERY_KEY })
+          }
+        }
+        return
+      }
       // A Talk workflow continues server-side from a typed application event.
       // Only the legacy assistant loop needs a hidden follow-up message.
       if (!hasOtherPendingActions && response.action.workflowId && activeConversationId) {
@@ -1608,7 +1654,7 @@ export default function AssistantPage() {
         })
       }
     } catch (error: any) {
-      const message = error.response?.data?.error ?? 'Could not confirm action'
+      const message = error.response?.data?.error ?? (error instanceof Error ? error.message : 'Could not confirm action')
       toast.error(message)
       setMessages((current) => current.map((item) =>
         item.pendingActions?.some((action) => action.id === actionId)
@@ -1762,26 +1808,53 @@ export default function AssistantPage() {
     cancel: (actionId) => voiceHandlerRef.current!.cancel(actionId),
   }), [])
 
+  const saveCapturedTasks = async (actions: ConversationPendingAction[]) => {
+    if (savingCaptureRef.current) return
+    savingCaptureRef.current = true
+    setSavingCapture(true)
+    try {
+      for (const action of actions) {
+        if (action.capability === 'add_task' && action.status !== 'confirmed' && action.status !== 'canceled') {
+          await confirmAction(action.id)
+        }
+      }
+    } finally {
+      savingCaptureRef.current = false
+      setSavingCapture(false)
+    }
+  }
+
   const isCaptureMode = isHistoryLoaded && talkMode === 'voice' && !showEarlierHistory
 
   return (
-    <div className="mx-auto flex h-full w-full max-w-4xl overflow-hidden lg:h-[calc(100dvh-7rem)]">
+    <div className={`mx-auto flex h-full w-full max-w-4xl overflow-hidden lg:h-[calc(100dvh-7rem)] ${captureTasks && isCaptureMode ? 'dictate-capture' : ''}`}>
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-page lg:rounded-[1.75rem] lg:border lg:border-line lg:shadow-section">
-      <div className={`flex items-center justify-between gap-3 px-5 lg:px-6 ${
+      <div className={`dictate-capture-heading flex items-center justify-between gap-3 px-5 lg:px-6 ${
         isCaptureMode ? 'pb-3 pt-7 lg:pb-4 lg:pt-6' : 'border-b border-line py-3.5 lg:py-4'
       }`}>
         <div className="min-w-0 flex-1">
-          <h1 className={`${isCaptureMode ? 'text-[2rem]' : 'text-xl'} font-semibold tracking-tight text-ink`}>Talk</h1>
+          <h1 className={`${isCaptureMode ? 'text-[2rem]' : 'text-xl'} font-semibold tracking-tight text-ink`}>{captureTasks ? 'Dictate' : 'Talk'}</h1>
           <p className={`${isCaptureMode ? 'mt-1 text-sm' : 'truncate text-xs sm:text-sm'} leading-5 text-ink-muted`}>
             {!isHistoryLoaded
               ? 'Loading your conversation…'
               : isCaptureMode
-                ? 'Say your day, any order'
-                : 'About your day'}
+                ? captureTasks ? 'Say what you need to do' : 'Say your day, any order'
+                : captureTasks ? 'Review your tasks' : 'About your day'}
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {isHistoryLoaded && (
+          {captureTasks && (
+            <select
+              aria-label="Dictation language"
+              className="rounded-lg border border-line bg-card px-2 py-2 text-sm text-ink"
+              value={dictationLanguage}
+              disabled={isDictating}
+              onChange={(event) => setDictationLanguage(event.target.value)}
+            >
+              {DICTATION_LANGUAGES.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          )}
+          {isHistoryLoaded && !captureTasks && (
             <div className="flex items-center rounded-full border border-line bg-sunken p-1" aria-label="Talk mode">
               <button
                 type="button"
@@ -1818,7 +1891,7 @@ export default function AssistantPage() {
           <button
             type="button"
             onClick={() => {
-              setTalkMode('chat')
+              setTalkMode(captureTasks && showEarlierHistory ? 'voice' : 'chat')
               setShowEarlierHistory((visible) => !visible)
             }}
             disabled={!isHistoryLoaded}
@@ -1849,7 +1922,7 @@ export default function AssistantPage() {
         </p>
       )}
 
-      {assistantSettingsResolution === 'error' && (
+      {!captureTasks && assistantSettingsResolution === 'error' && (
         <div className="flex items-center justify-between gap-3 border-b border-state-warning/30 bg-state-warning/10 px-4 py-2 text-xs text-ink-muted" role="alert">
           <span>Personal assistant context is unavailable. Talk can continue without it.</span>
           <button
@@ -1862,7 +1935,7 @@ export default function AssistantPage() {
         </div>
       )}
 
-      {goalsResolution === 'error' && (
+      {!captureTasks && goalsResolution === 'error' && (
         <div className="flex items-center justify-between gap-3 border-b border-state-warning/30 bg-state-warning/10 px-4 py-2 text-xs text-ink-muted" role="alert">
           <span>Goals are unavailable. Talk can continue, but will not treat that failed read as an empty Goal list.</span>
           <button
@@ -1875,7 +1948,7 @@ export default function AssistantPage() {
         </div>
       )}
 
-      {habitHistoryQuery.isError && (
+      {!captureTasks && habitHistoryQuery.isError && (
         <div className="flex items-center justify-between gap-3 border-b border-state-warning/30 bg-state-warning/10 px-4 py-2 text-xs text-ink-muted" role="alert">
           <span>Habit history is unavailable. Talk can continue, but will not treat the failed read as an empty history.</span>
           <button
@@ -2008,8 +2081,16 @@ export default function AssistantPage() {
                 )}
                 {message.pendingActions && message.pendingActions.length > 0 && (
                   <>
-                    <PendingActionDeck actions={message.pendingActions} onConfirm={confirmAction} onCancel={cancelAction} />
-                    <ConfirmedProposalReceipt actions={message.pendingActions} />
+                    {!savingCapture && <PendingActionDeck actions={message.pendingActions} onConfirm={confirmAction} onCancel={cancelAction} />}
+                    {captureTasks && message.pendingActions.filter((action) => (
+                      action.capability === 'add_task' && action.status !== 'confirmed' && action.status !== 'canceled'
+                    )).length > 1 && (
+                      <button className="btn-primary mt-3 min-h-11 px-4" type="button" disabled={savingCapture}
+                        onClick={() => void saveCapturedTasks(message.pendingActions!)}>
+                        {savingCapture ? 'Saving…' : 'Save all tasks'}
+                      </button>
+                    )}
+                    <ConfirmedProposalReceipt actions={message.pendingActions} captureTasks={captureTasks} />
                   </>
                 )}
               </div>
@@ -2118,18 +2199,18 @@ export default function AssistantPage() {
             : 'rounded-[1.55rem] px-3 py-2.5 sm:p-3'
         }`}
         >
-          <div className={isCaptureMode ? 'min-h-0 flex-1' : 'min-w-0'}>
+          <div className={isCaptureMode ? 'relative min-h-0 flex-1' : 'min-w-0'}>
             <textarea
               ref={inputRef}
               data-demo-id="talk-input"
               className={`w-full resize-none bg-transparent px-1 py-1 text-ink outline-none placeholder:text-ink-muted disabled:cursor-not-allowed disabled:opacity-60 ${
                 isCaptureMode
-                  ? 'max-h-[45dvh] min-h-40 text-xl font-medium leading-8 sm:min-h-52 sm:text-2xl sm:leading-9'
+                  ? `${captureTasks ? 'dictate-transcript absolute inset-0 block h-full overflow-y-auto' : 'max-h-[45dvh] min-h-40 sm:min-h-52'} text-xl font-medium leading-8 sm:text-2xl sm:leading-9`
                   : 'max-h-28 min-h-8 text-base leading-6 sm:max-h-36'
               }`}
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
-              onPaste={(event) => void handleComposerPaste(event)}
+              onPaste={captureTasks ? undefined : (event) => void handleComposerPaste(event)}
               onKeyDown={(event) => {
                 if (event.key === 'Enter' && !event.shiftKey) {
                   event.preventDefault()
@@ -2137,34 +2218,39 @@ export default function AssistantPage() {
                 }
               }}
               placeholder={isListening ? 'Listening…' : 'Say it or type it…'}
-              aria-label="Message Talk"
-              disabled={isSending}
+              aria-label={captureTasks ? "Task dictation" : "Message Talk"}
+              dir="auto"
+              disabled={isSending || (captureTasks && isDictating)}
               rows={1}
             />
           </div>
-          <div className={`${isCaptureMode ? 'mt-4 border-t border-line/70 pt-3' : 'mt-2'} flex min-w-0 items-center gap-2`}>
-            <button
-              type="button"
-              onClick={() => void chooseAttachment()}
-              disabled={isSending || isAiConsentChecking || isAiConsentSaving || isChoosingAttachment}
-              className="flex h-11 w-11 flex-none items-center justify-center rounded-full text-ink-soft transition-colors hover:bg-sunken hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
-              aria-label={attachment ? 'Replace attachment' : 'Attach file'}
-            >
-              <Paperclip size={20} className="flex-none" />
-            </button>
-            <select
-              value={model}
-              onChange={(event) => setModel(event.target.value as AssistantChatModel)}
-              disabled={isSending || isAiConsentChecking || isAiConsentSaving}
-              className="h-9 min-w-0 max-w-[8.5rem] rounded-full border border-transparent bg-sunken px-3 text-xs font-medium text-ink-soft outline-none transition-colors hover:text-ink focus:border-accent disabled:opacity-60 sm:max-w-48"
-              aria-label="Assistant model"
-            >
-              {assistantModels.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
+          <div className={`${captureTasks && isCaptureMode ? 'hidden' : 'flex'} ${isCaptureMode ? 'mt-4 border-t border-line/70 pt-3' : 'mt-2'} min-w-0 items-center gap-2`}>
+            {!captureTasks && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void chooseAttachment()}
+                  disabled={isSending || isAiConsentChecking || isAiConsentSaving || isChoosingAttachment}
+                  className="flex h-11 w-11 flex-none items-center justify-center rounded-full text-ink-soft transition-colors hover:bg-sunken hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
+                  aria-label={attachment ? 'Replace attachment' : 'Attach file'}
+                >
+                  <Paperclip size={20} className="flex-none" />
+                </button>
+                <select
+                  value={model}
+                  onChange={(event) => setModel(event.target.value as AssistantChatModel)}
+                  disabled={isSending || isAiConsentChecking || isAiConsentSaving}
+                  className="h-9 min-w-0 max-w-[8.5rem] rounded-full border border-transparent bg-sunken px-3 text-xs font-medium text-ink-soft outline-none transition-colors hover:text-ink focus:border-accent disabled:opacity-60 sm:max-w-48"
+                  aria-label="Assistant model"
+                >
+                  {assistantModels.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
             {!isCaptureMode && <div className="min-w-0 flex-1" />}
             {!isCaptureMode && (
               <button
@@ -2182,9 +2268,9 @@ export default function AssistantPage() {
               <button
                 type="submit"
                 data-demo-id="talk-send-button"
-                disabled={isSending || isAiConsentChecking || isAiConsentSaving || (!draft.trim() && !attachment)}
+                disabled={isSending || isAiConsentChecking || isAiConsentSaving || (captureTasks && isDictating) || (!draft.trim() && !attachment)}
                 className="flex h-11 w-11 flex-none items-center justify-center rounded-full bg-action text-on-action transition-colors hover:bg-action-hover disabled:cursor-not-allowed disabled:opacity-50"
-                aria-label="Send"
+                aria-label={captureTasks ? 'Find actions' : 'Send'}
               >
                 <Send size={20} className="flex-none" />
               </button>
@@ -2199,12 +2285,12 @@ export default function AssistantPage() {
           />
         </div>
         {isCaptureMode && (
-          <div className="relative mx-auto mt-5 flex w-full max-w-3xl flex-none items-center justify-center sm:mt-7">
+          <div className="dictate-capture-actions relative mx-auto mt-5 flex w-full max-w-3xl flex-none items-center justify-center sm:mt-7">
             <button
               type="button"
               onClick={toggleDictation}
               disabled={isSending || isAiConsentChecking || isAiConsentSaving || !isDictationSupported || isPreparing}
-              className={`relative flex h-[5.25rem] w-[5.25rem] flex-none items-center justify-center rounded-full bg-action text-on-action shadow-overlay transition-transform hover:bg-action-hover active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 ${
+              className={`dictate-capture-mic relative flex h-[5.25rem] w-[5.25rem] flex-none items-center justify-center rounded-full bg-action text-on-action shadow-overlay transition-transform hover:bg-action-hover active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 ${
                 isListening ? 'talk-capture-mic-listening' : ''
               }`}
               aria-label={isPreparing ? 'Preparing dictation' : isListening ? 'Stop dictation' : 'Start dictation'}
@@ -2212,15 +2298,26 @@ export default function AssistantPage() {
             >
               {isListening ? <Square size={26} className="flex-none" /> : <Mic size={30} className="flex-none" />}
             </button>
-            {(draft.trim() || attachment) && (
+            {captureTasks && (
+              <button
+                type="button"
+                className="dictate-done hidden min-h-11 px-3 text-sm font-semibold text-ink"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => inputRef.current?.blur()}
+              >
+                Done
+              </button>
+            )}
+            {((captureTasks && isCaptureMode) || draft.trim() || attachment) && (
               <button
                 type="submit"
                 data-demo-id="talk-send-button"
-                disabled={isSending || isAiConsentChecking || isAiConsentSaving}
-                className="absolute right-0 flex h-14 w-14 items-center justify-center rounded-full bg-ink text-page shadow-section transition-transform hover:scale-105 disabled:cursor-not-allowed disabled:opacity-50"
-                aria-label="Send"
+                disabled={isSending || isAiConsentChecking || isAiConsentSaving || (captureTasks && (isDictating || !draft.trim()))}
+                className={`dictate-capture-send absolute right-0 ${captureTasks && !draft.trim() ? 'hidden' : 'flex'} h-14 w-14 items-center justify-center rounded-full bg-ink text-page shadow-section transition-transform hover:scale-105 disabled:cursor-not-allowed disabled:opacity-50`}
+                aria-label={captureTasks ? 'Find actions' : 'Send'}
               >
                 <Send size={22} className="flex-none" />
+                {captureTasks && <span className="dictate-send-label hidden">Find actions</span>}
               </button>
             )}
           </div>

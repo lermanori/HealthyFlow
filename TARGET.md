@@ -1,5 +1,13 @@
 # Target
 
+## What the app opens on
+
+The app opens on one screen with one job: speak, check one list, and it is in
+the calendar. A task with a day but no time becomes an all-day event; a task
+with no day gets a suggested free time, marked as a suggestion. Nothing is
+written before the speaker approves the list. Settings links to Full Workspace,
+which holds everything else described here.
+
 > **Say it, and it lands on one honest clock.**
 
 *This describes the product being built. Where it differs from what ships

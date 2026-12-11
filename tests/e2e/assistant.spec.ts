@@ -1408,7 +1408,7 @@ test('Confirmed assistant task appears on Today without a browser refresh', asyn
   await expect(page.getByRole('heading', { name: title })).toBeVisible({ timeout: 10_000 })
 })
 
-test('Multiple Talk proposals are reviewed one card at a time on a narrow reduced-motion screen', async ({ page }) => {
+test('Talk automatically advances through proposals after successful confirmation or cancellation', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const expiresAt = new Date(Date.now() + 600_000).toISOString()
@@ -1501,50 +1501,27 @@ test('Multiple Talk proposals are reviewed one card at a time on a narrow reduce
   })
 
   await page.goto('/app/talk')
-  await page.getByRole('button', { name: 'New Chat' }).click()
-  await page.getByPlaceholder(/Add anything/).fill('Prepare three changes')
+  await page.getByRole('textbox', { name: 'Message Talk' }).fill('Prepare three changes')
   await page.getByRole('button', { name: 'Send' }).click()
 
-  const deck = page.getByRole('region', { name: '3 Talk proposals' })
-  await expect(deck).toBeVisible()
-  await expect(page.getByText('Proposal 1 of 3', { exact: true })).toBeVisible()
-  await expect(deck.getByRole('group', { name: /Proposal 1 of 3/ })).toBeVisible()
-  await expect(deck.getByTestId('talk-proposal-card')).toHaveCount(3)
-  await expect(deck.getByRole('group')).toHaveCount(1)
-  await expect.poll(() => deck.evaluate((element) => ({
-    overflowX: getComputedStyle(element).overflowX,
-    snap: getComputedStyle(element).scrollSnapType,
-    fits: element.scrollWidth > element.clientWidth,
-  }))).toEqual({ overflowX: 'auto', snap: 'x mandatory', fits: true })
+  const queue = page.getByRole('region', { name: 'Action items' })
+  await expect(queue.getByText('Action 1 of 3', { exact: true })).toBeVisible()
+  await queue.getByRole('button', { name: 'Confirm', exact: true }).click()
+  await expect(queue.getByText(/This proposal expired after the underlying Item changed/)).toBeVisible()
+  await expect(queue.getByText('Action 1 of 3', { exact: true })).toBeVisible()
 
-  await page.getByRole('button', { name: 'Next proposal' }).click()
-  await expect(page.getByText('Proposal 2 of 3', { exact: true })).toBeVisible()
-  const second = deck.getByRole('group', { name: /Proposal 2 of 3/ })
-  const confirmSecond = second.getByRole('button', { name: 'Confirm this proposal' })
-  await confirmSecond.click()
-  await expect(second.getByRole('button', { name: /Working/ })).toBeDisabled()
-  await expect(second.getByText(/Completed: Item: Second proposal/)).toBeVisible()
+  await queue.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(queue.getByText('Action 2 of 3', { exact: true })).toBeVisible()
+  await expect(queue.getByText('Second proposal', { exact: true })).toBeVisible()
+  await queue.getByRole('button', { name: 'Confirm', exact: true }).click()
+  await expect(queue.getByRole('button', { name: /Working/ })).toBeDisabled()
+  await expect(queue.getByText('Action 3 of 3', { exact: true })).toBeVisible()
+  await expect(queue.getByText('Third proposal', { exact: true })).toBeVisible()
+  await queue.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(queue.getByText('1 confirmed · 2 canceled', { exact: true })).toBeVisible()
   expect(confirmed).toEqual(['proposal-two'])
+  expect(canceled).toEqual(['proposal-one', 'proposal-three'])
 
-  await page.getByRole('button', { name: 'Next proposal' }).click()
-  await expect(page.getByText('Proposal 3 of 3', { exact: true })).toBeVisible()
-  const third = deck.getByRole('group', { name: /Proposal 3 of 3/ })
-  await third.getByRole('button', { name: 'Cancel this proposal' }).click()
-  await expect(third.getByText('Canceled', { exact: true })).toBeVisible()
-  expect(canceled).toEqual(['proposal-three'])
-
-  await deck.focus()
-  await deck.press('ArrowLeft')
-  await expect(page.getByText('Proposal 2 of 3', { exact: true })).toBeVisible()
-  await deck.press('ArrowLeft')
-  await expect(page.getByText('Proposal 1 of 3', { exact: true })).toBeVisible()
-  const first = deck.getByRole('group', { name: /Proposal 1 of 3/ })
-  await first.getByRole('button', { name: 'Confirm this proposal' }).click()
-  await expect(first.getByText(/This proposal expired after the underlying Item changed/)).toBeVisible()
-  await page.getByRole('button', { name: 'Next proposal' }).click()
-  await expect(deck.getByRole('group', { name: /Proposal 2 of 3/ }).getByText(/Completed: Item: Second proposal/)).toBeVisible()
-  await page.getByRole('button', { name: 'Next proposal' }).click()
-  await expect(deck.getByRole('group', { name: /Proposal 3 of 3/ }).getByText('Canceled', { exact: true })).toBeVisible()
 })
 
 test('Workout handoff reviews, edits, and confirms one reusable plan on mobile', async ({ page }) => {

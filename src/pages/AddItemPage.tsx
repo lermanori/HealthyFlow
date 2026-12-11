@@ -85,6 +85,8 @@ function numericOrNull(value: string) {
 export default function AddItemPage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
+  const calendarDate = searchParams.get('calendarDate')
+  const openedFromCalendar = Boolean(calendarDate && /^\d{4}-\d{2}-\d{2}$/.test(calendarDate))
   const queryClient = useQueryClient()
   const { modules, resolution, retry } = useSettings()
   const calorieAvailability = modules.calories
@@ -101,7 +103,7 @@ export default function AddItemPage() {
   const [habitTracking, setHabitTracking] = useState<'binary' | 'target'>('binary')
   const [habitTargetValue, setHabitTargetValue] = useState('45')
   const [habitTargetUnit, setHabitTargetUnit] = useState<'minutes' | 'reps' | 'count'>('minutes')
-  const [scheduledDate, setScheduledDate] = useState(todayStr())
+  const [scheduledDate, setScheduledDate] = useState(openedFromCalendar && calendarDate ? calendarDate : todayStr())
   const [projectId, setProjectId] = useState<string | undefined>()
   const [workoutPlanId, setWorkoutPlanId] = useState('')
 
@@ -178,7 +180,7 @@ export default function AddItemPage() {
             ? 'Workout plan'
             : 'Task'
       toast.success(`${label} added`)
-      navigate('/')
+      navigate(openedFromCalendar ? `/calendar?date=${scheduledDate}` : '/')
     },
     onError: () => toast.error(`Failed to add ${todayType}`),
   })
@@ -311,7 +313,7 @@ export default function AddItemPage() {
   return (
     <div className="mx-auto max-w-4xl space-y-6 p-4 pb-28 md:pb-0">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <button onClick={() => navigate('/')} className="inline-flex items-center gap-2 text-ink-muted transition-colors hover:text-ink-soft">
+        <button onClick={() => navigate(openedFromCalendar ? `/calendar?date=${calendarDate}` : '/')} className="inline-flex items-center gap-2 text-ink-muted transition-colors hover:text-ink-soft">
           <ArrowLeft className="h-5 w-5" />
           Back to Today
         </button>

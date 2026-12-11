@@ -446,15 +446,6 @@
   }
 }
 
-.talk-proposal-deck {
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-}
-
-.talk-proposal-deck::-webkit-scrollbar {
-  display: none;
-}
-
 .talk-capture-mic-listening {
   box-shadow:
     0 0 0 0 rgb(var(--action-primary) / 0.28),
@@ -541,6 +532,51 @@
 
   .assistant-messages-scroll {
     padding-bottom: 1.25rem;
+  }
+
+  [data-dictate-keyboard="open"] .dictate-capture-heading,
+  [data-dictate-keyboard="open"] .dictate-capture-mic {
+    display: none;
+  }
+
+  [data-dictate-keyboard="open"] .dictate-capture .assistant-capture-form {
+    padding: 0.5rem 0.75rem;
+  }
+
+  [data-dictate-keyboard="open"] .dictate-capture .assistant-composer {
+    padding: 0.625rem 0.75rem;
+    border-radius: 0.875rem;
+    overflow: hidden;
+  }
+
+  [data-dictate-keyboard="open"] .dictate-transcript {
+    font-size: 1.125rem;
+    line-height: 1.65;
+  }
+
+  [data-dictate-keyboard="open"] .dictate-capture-actions {
+    margin-top: 0.375rem;
+    justify-content: space-between;
+  }
+
+  [data-dictate-keyboard="open"] .dictate-done,
+  [data-dictate-keyboard="open"] .dictate-capture-send {
+    display: flex;
+    align-items: center;
+  }
+
+  [data-dictate-keyboard="open"] .dictate-capture-send {
+    position: static;
+    height: 2.75rem;
+    width: auto;
+    gap: 0.5rem;
+    padding-inline: 0.875rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+
+  [data-dictate-keyboard="open"] .dictate-send-label {
+    display: inline;
   }
 }
 
@@ -631,6 +667,10 @@
   gap: 1rem;
 }
 
+.today-plan-grid.calendar-agenda {
+  grid-template-areas: "schedule" "anytime";
+}
+
 .today-anytime-panel {
   grid-area: anytime;
 }
@@ -701,6 +741,10 @@
     grid-template-areas: "schedule anytime";
     align-items: start;
     gap: 1.5rem;
+  }
+
+  .today-plan-grid.calendar-agenda {
+    grid-template-areas: "schedule anytime";
   }
 
   .today-anytime-item[data-anytime-collapsed='true'] {

@@ -11,7 +11,7 @@ import {
   Menu,
   X,
   ShieldCheck,
-  MessageCircle,
+  Mic,
   Microscope,
   HeartPulse,
   Briefcase,
@@ -124,7 +124,8 @@ export default function Layout({
   })
 
   const { modules, resolution, retry } = useSettings()
-  const isTalkPage = location.pathname === '/talk'
+  const isTalkPage = ['/talk', '/capture'].includes(location.pathname)
+  const isFocusedWorkspace = ['/capture', '/inbox', '/settings'].includes(location.pathname)
 
   useEffect(() => {
     if (!isMobile || !isTalkPage) return
@@ -244,23 +245,25 @@ export default function Layout({
       id: 'today',
       label: 'Today',
       items: [
-        { name: 'Today', href: '/', icon: Home },
-        { name: 'Talk', href: '/talk', icon: MessageCircle },
+        { name: 'Dictate', href: '/capture', icon: Mic, activePaths: ['/capture', '/talk'] },
+        { name: 'To schedule', href: '/inbox', icon: Calendar },
       ],
     },
     {
       id: 'plan',
       label: 'Plan',
       items: [
-        { name: 'Goals', href: '/goals', icon: Target },
-        ...(WORK_ENABLED ? [{ name: 'Work', href: '/work', icon: Briefcase }] : []),
-        ...(WEEK_VIEW_ENABLED ? [{ name: 'Week', href: '/week', icon: Calendar }] : []),
+        { name: 'Full Workspace', href: '/today', icon: Home },
+        ...(!isFocusedWorkspace ? [{ name: 'Calendar', href: '/calendar', icon: Calendar }] : []),
+        ...(!isFocusedWorkspace ? [{ name: 'Goals', href: '/goals', icon: Target }] : []),
+        ...(!isFocusedWorkspace && WORK_ENABLED ? [{ name: 'Work', href: '/work', icon: Briefcase }] : []),
+        ...(!isFocusedWorkspace && WEEK_VIEW_ENABLED ? [{ name: 'Week', href: '/week', icon: Calendar }] : []),
       ],
     },
     {
       id: 'health',
       label: 'Health tools',
-      items: healthEnabled
+      items: !isFocusedWorkspace && healthEnabled
         ? [{
             name: 'Health',
             href: '/health',
@@ -273,7 +276,7 @@ export default function Layout({
       id: 'utility',
       label: 'Utility',
       items: [
-        { name: 'Settings', href: '/settings', icon: Settings },
+        { name: 'Settings', href: isFocusedWorkspace ? '/settings' : '/settings/workspace', icon: Settings },
         ...(user?.role === 'admin' ? [{ name: 'OCR Lab', href: '/meal-ocr-lab', icon: Microscope }] : []),
         ...(user?.role === 'admin' ? [{ name: 'Admin', href: '/admin', icon: ShieldCheck }] : []),
       ],
@@ -295,7 +298,7 @@ export default function Layout({
   }
 
   const primaryMobileNavigation = navigation.filter((item) => (
-    item.href === '/' || item.href === '/goals' || item.href === '/talk'
+    item.href === '/capture' || item.href === '/inbox'
   ))
   const networkStatus = isOffline
     ? { state: 'offline' as const, message: "You're offline. Some features may be limited." }
@@ -464,6 +467,20 @@ export default function Layout({
     </AnimatePresence>
   ), document.body)
 
+  // The one-screen flow has no app chrome: speak, review, done, and its settings.
+  if (['/capture', '/settings'].includes(location.pathname)) {
+    return (
+      <main
+        ref={contentRef}
+        className="fixed inset-x-0 top-0 overflow-y-auto bg-page pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]"
+        style={{ height: isMobile && isTalkPage && talkViewport.keyboardOpen ? `${talkViewport.bottom}px` : '100dvh' }}
+      >
+        {user && <HandsFreeTalkProbe owner={user.id} />}
+        {children}
+      </main>
+    )
+  }
+
   return (
     <div className={`min-h-screen bg-page ${isNativeApp ? 'native-app-shell' : ''}`}>
       {user && <HandsFreeTalkProbe owner={user.id} />}
@@ -618,6 +635,7 @@ export default function Layout({
         <main
           data-demo="main-content"
           data-demo-id="main-content"
+          data-dictate-keyboard={isMobile && location.pathname === '/capture' && talkViewport.keyboardOpen ? 'open' : undefined}
           className={`flex min-w-0 flex-1 flex-col overflow-x-hidden ${
             isMobile
               ? isTalkPage
@@ -736,7 +754,7 @@ export default function Layout({
       {/* Mobile Bottom Navigation — hidden while the drawer is open so it doesn't cover the drawer's Logout button */}
       {isMobile && !isMobileMenuOpen && !(isTalkPage && talkViewport.keyboardOpen) && (
         <div className="mobile-bottom-dock fixed bottom-0 left-0 right-0 z-30 border-t border-line/50 bg-page/95 backdrop-blur-xl">
-          <nav aria-label="Primary" className="mx-auto grid h-[var(--mobile-dock-content-height)] max-w-sm grid-cols-3 px-4 py-1">
+          <nav aria-label="Primary" className="mx-auto grid h-[var(--mobile-dock-content-height)] max-w-sm grid-cols-2 px-4 py-1">
             {primaryMobileNavigation.map((item) => {
               const isActive = isNavigationActive(item)
               return (

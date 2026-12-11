@@ -1,3 +1,9 @@
+### 2026-12-11 16:00 — `feat/voice-calendar`
+
+The app now opens on one screen that does one job: speak, check one list, add it to the calendar (`SpeakPage`). Full Workspace stays reachable from Settings. The capture route has its own system prompt (`backend/src/capture-prompt.ts`), measured on Hebrew, English and German dictations: 79% of tasks fully right before, 95% after, and 96% on dictations it was not tuned on. iOS is 1.3.0 (1) for TestFlight. The `calendar_requested` migration must reach the database before this backend does.
+
+---
+
 ### 2026-12-11 14:33 — `feat/voice-calendar`
 
 The public site now sells one job: "Say it. It's in your calendar." `landing.html` is rewritten, a new `/signup` page collects early-access emails through Netlify Forms, and three vertical Speak ads plus feed images live in `video/src/speak.tsx`. Both pages drop Google Fonts and keep PostHog in memory only for EU visitors. The landing Playwright spec passes 3/3 with the form POST mocked; nothing is deployed, and the form still has to be connected in Netlify before sign-ups are saved. The Speak app flow these pages describe is still uncommitted on this branch.

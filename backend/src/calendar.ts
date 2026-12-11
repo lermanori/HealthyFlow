@@ -94,6 +94,7 @@ type GoogleSyncedTask = {
   start_time: string | null
   duration: number | null
   scheduled_date: string | null
+  calendar_requested?: boolean
   location?: string | null
   google_event_id?: string | null
 }
@@ -338,7 +339,7 @@ export async function completeGoogleCalendarOAuth(code: string, state: string): 
     .eq('type', 'task')
     .eq('google_sync_status', 'skipped')
     .is('deleted_at', null)
-    .not('start_time', 'is', null)
+    .or('start_time.not.is.null,calendar_requested.eq.true')
 
   if (taskResetError) throw taskResetError
 }
@@ -452,7 +453,7 @@ function normalizeLocation(value: string | undefined | null): string | null {
 }
 
 function isTimedTask(row: GoogleSyncedTask): boolean {
-  return row.type === 'task' && Boolean(row.scheduled_date && row.start_time)
+  return row.type === 'task' && Boolean(row.scheduled_date && (row.start_time || row.calendar_requested))
 }
 
 function taskEventTimes(row: GoogleSyncedTask): { start: string; end: string } {
@@ -507,20 +508,22 @@ function googleEventDateValue(value: z.infer<typeof GoogleEventDateSchema> | und
 }
 
 export function taskToGoogleEvent(row: GoogleSyncedTask, timeZone?: string) {
-  const { start, end } = taskEventTimes(row)
   const calendarTimeZone = getCalendarTimeZone(timeZone)
+  const dates = row.calendar_requested && row.scheduled_date && !row.start_time
+    ? (() => {
+      const end = new Date(`${row.scheduled_date}T00:00:00Z`)
+      end.setUTCDate(end.getUTCDate() + 1)
+      return { start: { date: row.scheduled_date! }, end: { date: end.toISOString().slice(0, 10) } }
+    })()
+    : (() => {
+      const { start, end } = taskEventTimes(row)
+      return { start: { dateTime: start, timeZone: calendarTimeZone }, end: { dateTime: end, timeZone: calendarTimeZone } }
+    })()
 
   return {
     summary: row.title,
     location: normalizeLocation(row.location),
-    start: {
-      dateTime: start,
-      timeZone: calendarTimeZone,
-    },
-    end: {
-      dateTime: end,
-      timeZone: calendarTimeZone,
-    },
+    ...dates,
     extendedProperties: {
       private: {
         healthyflowTaskId: row.id,
@@ -599,7 +602,7 @@ export async function syncTimedTasksForDate(userId: string, date: string, timeZo
     .eq('type', 'task')
     .eq('scheduled_date', date)
     .is('deleted_at', null)
-    .not('start_time', 'is', null)
+    .or('start_time.not.is.null,calendar_requested.eq.true')
 
   if (error) throw error
 

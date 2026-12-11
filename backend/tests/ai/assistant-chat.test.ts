@@ -1337,6 +1337,42 @@ describe('POST /api/ai/chat', () => {
     ])
   })
 
+  it('limits dictation to task proposals and preserves timed and untimed actions separately', async () => {
+    const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', dateStyle: 'short' })
+      .format(new Date())
+    const scope = nock('https://api.openai.com')
+      .post('/v1/chat/completions', (body) =>
+        body.tools.length === 1 && body.tools[0].function.name === 'add_task',
+      )
+      .reply(200, multiToolCallResponse([
+        { name: 'add_task', args: { requestId: 'call-danny', title: 'להתקשר לדני', startTime: '10:00' } },
+        { name: 'add_task', args: { requestId: 'send-invoice', title: 'לשלוח חשבונית' } },
+      ]))
+      .post('/v1/chat/completions')
+      .reply(200, {
+        choices: [{ message: { content: 'הכנתי שתי משימות לאישור.' } }],
+        usage: { prompt_tokens: 120, completion_tokens: 12, total_tokens: 132 },
+      })
+
+    const response = await request(app)
+      .post('/api/ai/chat')
+      .set('Authorization', authHeader('chat-user-dictation'))
+      .set('x-client-time-zone', 'Asia/Jerusalem')
+      .send({
+        captureTasks: true,
+        messages: [{ role: 'user', content: 'בעשר להתקשר לדני וגם לשלוח חשבונית.' }],
+      })
+
+    expect(scope.isDone()).toBe(true)
+    expect(response.status).toBe(200)
+    expect(response.body.pendingActions).toHaveLength(2)
+    expect(response.body.pendingActions.map(({ args }: { args: Record<string, unknown> }) => args)).toEqual([
+      expect.objectContaining({ title: 'להתקשר לדני', scheduledDate: date, startTime: '10:00' }),
+      expect.objectContaining({ title: 'לשלוח חשבונית', scheduledDate: null, calendarRequested: true }),
+    ])
+    expect(response.body.pendingActions[1].args.startTime).toBeUndefined()
+  })
+
   it('surfaces capability failures as explicit errors', async () => {
     const { db } = await import('../../src/supabase-client')
     ;(db.getTasksWithRecurringHabits as jest.Mock).mockRejectedValueOnce(new Error('database unavailable'))

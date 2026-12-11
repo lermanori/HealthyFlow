@@ -97,6 +97,7 @@ public final class DeviceCalendarPlugin: CAPPlugin, CAPBridgedPlugin {
             call.reject("Full Device Calendar access has not been granted")
             return
         }
+        let allDay = call.getBool("allDay") ?? false
         guard
             let itemId = call.getString("itemId"), !itemId.isEmpty,
             let title = call.getString("title"), !title.isEmpty,
@@ -104,7 +105,7 @@ public final class DeviceCalendarPlugin: CAPPlugin, CAPBridgedPlugin {
             let startTime = call.getString("startTime"),
             let durationMinutes = call.getInt("durationMinutes"), durationMinutes > 0,
             let startDate = localDate(scheduledDate, startTime),
-            let endDate = Calendar.current.date(byAdding: .minute, value: durationMinutes, to: startDate)
+            let endDate = Calendar.current.date(byAdding: allDay ? .day : .minute, value: allDay ? 1 : durationMinutes, to: startDate)
         else {
             call.reject("A Device Calendar Item needs a title, date, start time, and positive duration")
             return
@@ -135,7 +136,7 @@ public final class DeviceCalendarPlugin: CAPPlugin, CAPBridgedPlugin {
         event.title = title
         event.startDate = startDate
         event.endDate = endDate
-        event.isAllDay = false
+        event.isAllDay = allDay
         event.location = call.getString("location")
         event.url = URL(string: "healthyflow://item/\(itemId)")
 
@@ -182,7 +183,7 @@ public final class DeviceCalendarPlugin: CAPPlugin, CAPBridgedPlugin {
             // decision layer cannot order a concurrent edit, and it must be told
             // so rather than handed a substitute that would silently win.
             let modified = event.lastModifiedDate ?? event.creationDate
-            return [
+            var record: [String: Any] = [
                 "eventIdentifier": identifier,
                 "state": "present",
                 "title": event.title?.isEmpty == false ? event.title! : "(No title)",
@@ -192,6 +193,8 @@ public final class DeviceCalendarPlugin: CAPPlugin, CAPBridgedPlugin {
                 "location": event.location ?? NSNull(),
                 "lastModifiedAt": modified.map { isoDate($0) } ?? NSNull()
             ]
+            if event.isAllDay { record["allDay"] = true }
+            return record
         }
 
         call.resolve(["events": events])

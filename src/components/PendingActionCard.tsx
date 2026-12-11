@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { addDays, format } from 'date-fns'
-import { ChevronLeft, ChevronRight, Dumbbell, Flame, Pencil, Scale, Target, Trash2 } from 'lucide-react'
+import { Dumbbell, Flame, Pencil, Scale, Target, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import type { AssistantPendingAction } from '../services/api'
 import CalorieEntryDraftCard, { type CalorieEntryDraftValue } from './CalorieEntryDraftCard'
@@ -216,7 +216,9 @@ function buildEditedArgs(action: AssistantPendingAction, draft: Record<string, u
         category: draft.category,
         duration: numberOrUndefined(draft.duration),
         startTime: optionalText(draft.startTime) ?? null,
-        scheduledDate: optionalText(draft.scheduledDate),
+        scheduledDate: optionalText(draft.scheduledDate) ?? (base.calendarRequested
+          ? optionalText(draft.startTime) ? format(new Date(), 'yyyy-MM-dd') : null
+          : undefined),
       }
     case 'add_habit':
       return {
@@ -386,7 +388,7 @@ function taskDraftValueFromPendingAction(action: AssistantPendingAction, draft: 
     priority: typeof draft.priority === 'string' ? draft.priority : undefined,
     type: isHabit ? 'habit' : 'task',
     startTime: fieldValue(draft.startTime),
-    scheduledDate: fieldValue(draft.scheduledDate || format(new Date(), 'yyyy-MM-dd')),
+    scheduledDate: fieldValue(draft.calendarRequested ? draft.scheduledDate : draft.scheduledDate || format(new Date(), 'yyyy-MM-dd')),
     repeat: isHabit ? fieldValue(draft.repeat || 'daily') : undefined,
   }
 }
@@ -584,167 +586,61 @@ function calorieDraftsFromPendingAction(action: PendingActionView, draft: Record
   return [calorieEntryFromRecord(draft)]
 }
 
-/**
- * Review several independent pending writes without turning them into a bulk
- * action. Native horizontal scrolling owns touch gestures; moving between cards
- * changes presentation only and never confirms or cancels anything.
- */
+/** Review each proposed change in order, advancing when its status is settled. */
 export function PendingActionDeck({ actions, onConfirm, onCancel }: PendingActionDeckProps) {
-  const [currentIndex, setCurrentIndex] = useState(0)
-  const [busyActionIds, setBusyActionIds] = useState<Set<string>>(() => new Set())
-  const deckRef = useRef<HTMLDivElement>(null)
-  const slideRefs = useRef<Array<HTMLDivElement | null>>([])
-  const scrollSettleTimerRef = useRef<number | null>(null)
+  const activeIndex = actions.findIndex((action) => action.status !== 'confirmed' && action.status !== 'canceled')
+  const active = actions[activeIndex]
+  const activeId = active?.id
+  const inFlight = useRef(false)
+  const advanceFocus = useRef(false)
+  const progressRef = useRef<HTMLParagraphElement>(null)
+  const [busy, setBusy] = useState(false)
 
   useEffect(() => {
-    setCurrentIndex((index) => Math.min(index, Math.max(0, actions.length - 1)))
-  }, [actions.length])
+    if (!advanceFocus.current) return
+    progressRef.current?.focus()
+    advanceFocus.current = false
+  }, [activeId])
 
-  useEffect(() => {
-    slideRefs.current.forEach((slide, index) => {
-      if (!slide) return
-      slide.toggleAttribute('inert', index !== currentIndex)
-    })
-  }, [currentIndex, actions.length])
-
-  useEffect(() => {
-    const alignCurrentCard = () => {
-      const deck = deckRef.current
-      if (deck) deck.scrollTo({ left: currentIndex * deck.clientWidth, behavior: 'auto' })
+  const settle = async (operation: () => void | Promise<void>) => {
+    if (inFlight.current) return
+    inFlight.current = true
+    advanceFocus.current = true
+    setBusy(true)
+    try {
+      await operation()
+    } finally {
+      inFlight.current = false
+      setBusy(false)
     }
-    window.addEventListener('resize', alignCurrentCard)
-    return () => window.removeEventListener('resize', alignCurrentCard)
-  }, [currentIndex])
-
-  useEffect(() => () => {
-    if (scrollSettleTimerRef.current != null) window.clearTimeout(scrollSettleTimerRef.current)
-  }, [])
+  }
 
   if (actions.length === 0) return null
+
   if (actions.length === 1) {
-    return <PendingActionCard action={actions[0]} onConfirm={onConfirm} onCancel={onCancel} />
+    const action = actions[0]
+    return <PendingActionCard action={action}
+      onConfirm={(id, args) => settle(() => onConfirm(id, args))}
+      onCancel={(id) => settle(() => onCancel(id))}
+      isBusy={busy} />
   }
 
-  const goTo = (nextIndex: number) => {
-    const index = Math.max(0, Math.min(actions.length - 1, nextIndex))
-    const deck = deckRef.current
-    if (scrollSettleTimerRef.current != null) window.clearTimeout(scrollSettleTimerRef.current)
-    setCurrentIndex(index)
-    deck?.scrollTo({
-      left: index * deck.clientWidth,
-      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-    })
-  }
-  const markBusy = (actionId: string, busy: boolean) => {
-    setBusyActionIds((current) => {
-      const next = new Set(current)
-      if (busy) next.add(actionId)
-      else next.delete(actionId)
-      return next
-    })
-  }
-  const confirmOne: PendingActionCardProps['onConfirm'] = async (actionId, args) => {
-    if (busyActionIds.has(actionId)) return
-    markBusy(actionId, true)
-    try {
-      await onConfirm(actionId, args)
-    } finally {
-      markBusy(actionId, false)
-    }
-  }
-  const cancelOne: PendingActionCardProps['onCancel'] = async (actionId) => {
-    if (busyActionIds.has(actionId)) return
-    markBusy(actionId, true)
-    try {
-      await onCancel(actionId)
-    } finally {
-      markBusy(actionId, false)
-    }
-  }
-
+  const confirmed = actions.filter((action) => action.status === 'confirmed').length
+  const canceled = actions.filter((action) => action.status === 'canceled').length
+  const remaining = actions.length - confirmed - canceled
   return (
-    <section className="mt-3 min-w-0">
-      <div className="mb-3 flex items-center justify-between gap-2 px-1">
-        <div className="min-w-0">
-          <div className="text-xs font-semibold text-ink" aria-live="polite">
-            Proposal {currentIndex + 1} of {actions.length}
-          </div>
-          <p className="mt-0.5 text-[11px] leading-4 text-ink-muted">
-            Confirm and cancel affect only the shown proposal.
-          </p>
-        </div>
-        <div className="flex flex-none gap-1.5">
-          <button
-            type="button"
-            aria-label="Previous proposal"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-line bg-card text-ink-soft shadow-sm disabled:opacity-35"
-            disabled={currentIndex === 0}
-            onClick={() => goTo(currentIndex - 1)}
-          >
-            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            aria-label="Next proposal"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-line bg-card text-ink-soft shadow-sm disabled:opacity-35"
-            disabled={currentIndex === actions.length - 1}
-            onClick={() => goTo(currentIndex + 1)}
-          >
-            <ChevronRight className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
-      </div>
-
-      <div
-        ref={deckRef}
-        role="region"
-        aria-roledescription="carousel"
-        aria-label={`${actions.length} Talk proposals`}
-        tabIndex={0}
-        className="talk-proposal-deck flex min-w-0 snap-x snap-mandatory overflow-x-auto overscroll-x-contain rounded-[1.5rem] outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
-        onKeyDown={(event) => {
-          if (event.target !== event.currentTarget) return
-          if (event.key === 'ArrowLeft') {
-            event.preventDefault()
-            goTo(currentIndex - 1)
-          } else if (event.key === 'ArrowRight') {
-            event.preventDefault()
-            goTo(currentIndex + 1)
-          }
-        }}
-        onScroll={(event) => {
-          const deck = event.currentTarget
-          if (deck.clientWidth === 0) return
-          if (scrollSettleTimerRef.current != null) window.clearTimeout(scrollSettleTimerRef.current)
-          scrollSettleTimerRef.current = window.setTimeout(() => {
-            const index = Math.max(0, Math.min(actions.length - 1, Math.round(deck.scrollLeft / deck.clientWidth)))
-            setCurrentIndex((current) => current === index ? current : index)
-            scrollSettleTimerRef.current = null
-          }, 100)
-        }}
-      >
-        {actions.map((action, index) => (
-          <div
-            key={action.id}
-            data-testid="talk-proposal-card"
-            ref={(element) => { slideRefs.current[index] = element }}
-            role="group"
-            aria-roledescription="slide"
-            aria-label={`Proposal ${index + 1} of ${actions.length}: ${labelForCapability(action.capability)}`}
-            aria-hidden={index !== currentIndex}
-            className="box-border w-full min-w-full shrink-0 snap-start px-px"
-          >
-            <PendingActionCard
-              action={action}
-              onConfirm={confirmOne}
-              onCancel={cancelOne}
-              confirmLabel="Confirm this proposal"
-              cancelLabel="Cancel this proposal"
-              isBusy={busyActionIds.has(action.id)}
-            />
-          </div>
-        ))}
-      </div>
+    <section className="mt-3 min-w-0" aria-label="Action items">
+      <p ref={progressRef} tabIndex={-1} aria-live="polite" className="mb-2 px-1 text-xs font-semibold text-ink-muted">
+        {active
+          ? `Action ${actions.length - remaining + 1} of ${actions.length}`
+          : `${confirmed} confirmed · ${canceled} canceled`}
+      </p>
+      {active && (
+        <PendingActionCard key={active.id} action={active}
+          onConfirm={(id, args) => settle(() => onConfirm(id, args))}
+          onCancel={(id) => settle(() => onCancel(id))}
+          isBusy={busy} />
+      )}
     </section>
   )
 }

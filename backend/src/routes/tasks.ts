@@ -136,6 +136,7 @@ function formatTaskResponse(row: any, opts: { isHabitInstance?: boolean } = {}) 
     repeat: row.repeat_type,
     completed: Boolean(row.completed),
     scheduledDate: row.scheduled_date,
+    ...(row.calendar_requested ? { calendarRequested: true } : {}),
     createdAt: row.created_at,
     originalHabitId: row.original_habit_id,
     isHabitInstance: opts.isHabitInstance ?? Boolean(row.original_habit_id),
@@ -385,6 +386,7 @@ router.put('/:id', authenticateToken, async (req: AuthRequest, res) => {
   if (updates.location !== undefined) {
     updateData.location = normalizeLocation(updates.location)
   }
+  if (typeof updates.calendarRequested === 'boolean') updateData.calendar_requested = updates.calendarRequested
   if (updates.scheduledDate !== undefined) {
     updateData.scheduled_date = updates.scheduledDate
   }

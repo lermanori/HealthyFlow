@@ -314,6 +314,7 @@ function confirmedTaskRow(
     completed: item.completed,
     completed_at: item.completed ? existing?.completed_at ?? changedAt : null,
     scheduled_date: item.scheduledDate,
+    ...('calendarRequested' in item && item.calendarRequested ? { calendar_requested: true } : {}),
     position: item.position,
     original_habit_id: item.originalHabitId,
     habit_target_value: habitInfo?.target?.value ?? baseline?.habit_target_value ?? null,
@@ -531,6 +532,7 @@ function rowToClient(row: LocalTaskRow) {
     repeat: row.repeat_type ?? 'none',
     completed: row.completed,
     scheduledDate: row.scheduled_date,
+    ...(row.calendar_requested ? { calendarRequested: true as const } : {}),
     createdAt: row.created_at,
     completedAt: row.completed_at ?? undefined,
     overdueNotified: row.overdue_notified,
@@ -660,6 +662,19 @@ export const localServices = {
       loadLocalDatabase(userId),
     ])
     return withDeviceCalendarLinks(items.map(itemToClient), database)
+  },
+
+  getCalendarInbox: async (userId: string) => {
+    const database = await loadLocalDatabase(userId)
+    const tasks = database.tasks.filter((row) => (
+      row.type === 'task' && !row.completed && !row.deleted_at && (!row.start_time || row.calendar_requested)
+    ))
+    const synced = new Set(database.deviceCalendarLinks.filter((link) =>
+      link.status === 'synced' && tasks.some((row) =>
+        row.id === link.itemId && (row.updated_at ?? row.created_at) === link.itemUpdatedAt
+      )
+    ).map((link) => link.itemId))
+    return tasks.filter((row) => !row.calendar_requested || !synced.has(row.id)).map(rowToClient)
   },
 
   getHabitHistory: (userId: string, to: string, days = 30) =>

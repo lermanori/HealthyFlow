@@ -17,6 +17,12 @@ const baseTask = {
 }
 
 describe('taskToGoogleEvent', () => {
+  it('uses an exclusive end date for a date-only task', () => {
+    const event = taskToGoogleEvent({ ...baseTask, start_time: null, calendar_requested: true })
+    expect(event.start).toEqual({ date: '2026-06-24' })
+    expect(event.end).toEqual({ date: '2026-06-25' })
+  })
+
   it('sends local wall-clock time with the client timezone instead of a fixed offset', () => {
     const event = taskToGoogleEvent(baseTask, 'Europe/Berlin')
 

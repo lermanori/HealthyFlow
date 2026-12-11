@@ -139,6 +139,7 @@ export const DeviceCalendarItemInputSchema = z.object({
   title: z.string().min(1),
   scheduledDate: z.string().date(),
   startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  allDay: z.literal(true).optional(),
   durationMinutes: z.number().int().positive(),
   location: z.string().nullable(),
 }).strict()
@@ -189,6 +190,7 @@ export const DeviceCalendarLinkedEventSchema = z.discriminatedUnion('state', [
     title: z.string().min(1),
     scheduledDate: z.string().date(),
     startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+    allDay: z.literal(true).optional(),
     durationMinutes: z.number().int().positive(),
     location: z.string().nullable(),
     lastModifiedAt: z.string().min(1).nullable(),
@@ -228,6 +230,7 @@ const DeviceCalendarReconcileItemSchema = z.object({
   title: z.string().min(1),
   scheduledDate: z.string().date().nullable(),
   startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable(),
+  allDay: z.literal(true).optional(),
   durationMinutes: z.number().int().positive(),
   location: z.string().nullable(),
   updatedAt: z.string().min(1),
@@ -248,7 +251,8 @@ export type DeviceCalendarItemChange =
       itemId: string
       title: string
       scheduledDate: string
-      startTime: string
+      startTime: string | null
+      allDay?: true
       durationMinutes: number
       location: string | null
     }
@@ -285,7 +289,7 @@ export async function reconcileDeviceCalendarItems(input: {
   const changedAt = input.now ?? new Date().toISOString()
   const scheduledItemIds = new Set(
     items
-      .filter((item) => !item.deleted && item.scheduledDate && item.startTime)
+      .filter((item) => !item.deleted && item.scheduledDate && (item.startTime || item.allDay))
       .map((item) => item.id),
   )
 
@@ -341,6 +345,7 @@ export async function reconcileDeviceCalendarItems(input: {
         title: item.title,
         scheduledDate: item.scheduledDate,
         startTime: item.startTime,
+        allDay: item.allDay,
         durationMinutes: item.durationMinutes,
         location: item.location,
         updatedAt: item.updatedAt,
@@ -353,6 +358,7 @@ export async function reconcileDeviceCalendarItems(input: {
             title: event.title,
             scheduledDate: event.scheduledDate,
             startTime: event.startTime,
+            allDay: event.allDay,
             durationMinutes: event.durationMinutes,
             location: event.location,
             // A null modification time cannot order anything; the decision layer
@@ -375,7 +381,8 @@ export async function reconcileDeviceCalendarItems(input: {
         itemId: link.itemId,
         title: decision.event.title,
         scheduledDate: decision.event.scheduledDate,
-        startTime: decision.event.startTime,
+        startTime: decision.event.allDay ? null : decision.event.startTime,
+        ...(decision.event.allDay ? { allDay: true } : {}),
         durationMinutes: decision.event.durationMinutes,
         location: decision.event.location,
       })
@@ -436,7 +443,7 @@ export async function reconcileDeviceCalendarItems(input: {
   }
 
   for (const item of items) {
-    if (item.deleted || !item.scheduledDate || !item.startTime) continue
+    if (item.deleted || !item.scheduledDate || (!item.startTime && !item.allDay)) continue
     if (settledByDevice.has(item.id)) continue
     const existing = byItem.get(item.id)
 
@@ -445,7 +452,8 @@ export async function reconcileDeviceCalendarItems(input: {
       eventIdentifier: existing?.eventIdentifier ?? null,
       title: item.title,
       scheduledDate: item.scheduledDate,
-      startTime: item.startTime,
+      startTime: item.startTime ?? '00:00',
+      ...(item.allDay ? { allDay: true } : {}),
       durationMinutes: item.durationMinutes,
       location: item.location,
     })
@@ -541,6 +549,7 @@ export async function syncLocalDayWithDeviceCalendar(
       // same explicit absence as null, not a clock value. Every nonblank value
       // still passes through the strict HH:mm reconciliation schema below.
       startTime: row.start_time === '' ? null : row.start_time,
+      ...(row.type === 'task' && row.calendar_requested && !row.start_time ? { allDay: true } : {}),
       durationMinutes: Math.max(1, Math.round(row.duration ?? 30)),
       location: row.location,
       updatedAt: row.updated_at ?? row.created_at,
@@ -580,6 +589,7 @@ export async function syncLocalDayWithDeviceCalendar(
             title: change.title,
             scheduled_date: change.scheduledDate,
             start_time: change.startTime,
+            ...(change.allDay ? { calendar_requested: true } : {}),
             duration: change.durationMinutes,
             location: change.location,
             updated_at: stampedAt,

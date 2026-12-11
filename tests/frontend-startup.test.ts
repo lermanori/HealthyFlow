@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { chromium, type Browser } from '@playwright/test'
 import { createServer } from 'vite'
+import { format } from 'date-fns'
 
 test('the app starts in a Vite development browser without server-only module errors', { timeout: 60_000 }, async () => {
   const server = await createServer({
@@ -20,6 +21,19 @@ test('the app starts in a Vite development browser without server-only module er
 
     browser = await chromium.launch()
     const page = await browser.newPage()
+    const spokenText = 'Tomorrow at ten, call Danny for half an hour.'
+    await page.addInitScript({ content: `
+      window.SpeechRecognition = class {
+        start() {
+          this.onstart?.()
+          this.onresult?.({
+            resultIndex: 0,
+            results: [{ 0: { transcript: ${JSON.stringify(spokenText)}, confidence: 1 }, isFinal: true }],
+          })
+          this.onend?.()
+        }
+      }
+    ` })
     const pageErrors: string[] = []
     let reportFirstPageError: () => void
     const firstPageError = new Promise<void>((resolve) => {
@@ -53,8 +67,47 @@ test('the app starts in a Vite development browser without server-only module er
     const corsHeaders = {
       'access-control-allow-origin': '*',
       'access-control-allow-headers': '*',
-      'access-control-allow-methods': 'GET,POST,OPTIONS',
+      'access-control-allow-methods': 'GET,POST,PUT,OPTIONS',
     }
+    const tomorrow = new Date()
+    tomorrow.setDate(tomorrow.getDate() + 1)
+    const scheduledDate = format(tomorrow, 'yyyy-MM-dd')
+    const item = {
+      id: 'dictated-task',
+      title: 'Call Danny',
+      type: 'task',
+      category: 'personal',
+      completed: false,
+      scheduledDate,
+      startTime: '10:00',
+      location: null,
+      duration: 30,
+      repeat: 'none',
+      position: null,
+      isHabitInstance: false,
+      originalHabitId: null,
+      rolledOverFromTaskId: null,
+      originalCreatedAt: null,
+      googleEventId: null,
+      syncedToGoogle: false,
+      createdAt: tomorrow.toISOString(),
+    }
+    const action = {
+      id: '11111111-1111-4111-8111-111111111111',
+      capability: 'add_task',
+      args: { title: item.title, category: item.category, startTime: item.startTime, scheduledDate },
+      preview: { action: 'add_task', willCreate: { item } },
+      expiresAt: tomorrow.toISOString(),
+    }
+    const secondAction = {
+      ...action,
+      id: '22222222-2222-4222-8222-222222222222',
+      args: { title: 'Send invoice', category: 'work' },
+      preview: { action: 'add_task', willCreate: { item: { ...item, title: 'Send invoice' } } },
+    }
+    let captureRequest: unknown
+    let confirmed = false
+    let confirmationAttempts = 0
     let archiveAvailable = false
     let cloudRequests = 0
     await page.route('http://localhost:3001/api/**', async (route) => {
@@ -65,6 +118,34 @@ test('the app starts in a Vite development browser without server-only module er
       }
 
       const path = new URL(request.url()).pathname
+      const json = (body: unknown) => route.fulfill({ headers: corsHeaders, json: body })
+      if (path === '/api/ai/conversations') return json([])
+      if (path.startsWith('/api/ai/conversations/') && request.method() === 'PUT') return json(request.postDataJSON())
+      if (path === '/api/ai/consent') {
+        return json({
+          state: 'accepted',
+          decidedAt: tomorrow.toISOString(),
+          disclosure: {
+            version: 'mock', title: 'AI permission', providers: ['OpenAI'],
+            introduction: 'AI processing', dataCategories: ['Dictation'],
+            processing: 'Process input', storage: 'Save conversation',
+            optionalUse: 'Optional', futureProviders: 'Disclose future providers',
+          },
+        })
+      }
+      if (path === '/api/ai/chat') {
+        captureRequest = request.postDataJSON()
+        return json({ message: 'Two tasks are ready to review.', toolEvents: [], pendingActions: [action, secondAction, { ...secondAction, id: '33333333-3333-4333-8333-333333333333', args: { ...secondAction.args, title: 'Not a task' } }] })
+      }
+      if (path === '/api/ai/chat/confirm') {
+        confirmationAttempts += 1
+        if (confirmationAttempts === 1) {
+          return route.fulfill({ status: 503, headers: corsHeaders, json: { error: 'Try confirming again.' } })
+        }
+        confirmed = request.postDataJSON().actionId === action.id
+        return json({ action, result: { item } })
+      }
+      if (path === '/api/ai/chat/cancel') return json(secondAction)
       if (path === '/api/auth/login') {
         await route.fulfill({
           status: 200,
@@ -243,6 +324,71 @@ test('the app starts in a Vite development browser without server-only module er
     )
 
     await page.setViewportSize({ width: 390, height: 844 })
+    await page.waitForURL('**/app/capture')
+    assert.equal(await page.getByRole('navigation', { name: 'Primary' }).count(), 0, 'the one screen has no tabs')
+    const shot = async (name: string) => {
+      if (process.env.SPEAK_SHOTS) await page.screenshot({ path: `${process.env.SPEAK_SHOTS}/${name}.png` })
+    }
+    await page.getByRole('link', { name: 'Settings', exact: true }).click()
+    await page.waitForURL('**/app/settings')
+    assert.equal(await page.getByRole('combobox', { name: 'Dictation language' }).inputValue(), 'en-US')
+    await shot('settings')
+    await page.getByRole('link', { name: 'Back', exact: true }).click()
+    await page.waitForURL('**/app/capture')
+    await page.getByRole('heading', { name: 'What did you just promise?' }).waitFor()
+    await shot('speak')
+
+    const dictation = page.getByRole('textbox', { name: 'What you need to do' })
+    await page.getByRole('button', { name: 'Speak', exact: true }).click()
+    await page.waitForFunction((text) => (
+      document.querySelector<HTMLTextAreaElement>('[aria-label="What you need to do"]')?.value === text
+    ), spokenText)
+    assert.equal(await dictation.inputValue(), spokenText)
+    await dictation.focus()
+    await page.setViewportSize({ width: 390, height: 460 })
+    const continueButton = page.getByRole('button', { name: 'Continue', exact: true })
+    await page.waitForFunction(() => {
+      const box = document.querySelector('[aria-label="Continue"]')?.getBoundingClientRect()
+      return Boolean(box && box.bottom <= window.innerHeight)
+    })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await continueButton.click()
+
+    const list = page.getByRole('list', { name: 'Your list' })
+    await list.getByText('Tomorrow · 10:00').waitFor()
+    await list.getByText('Pick a day').first().waitFor()
+    const sent = captureRequest as { captureTasks: boolean; model: string; messages: Array<{ content: string }> }
+    assert.equal(sent.captureTasks, true)
+    assert.equal(sent.model, 'gpt-5.4-mini')
+    assert.deepEqual(sent.messages.map((message) => message.content), [spokenText], 'the server takes one dictation')
+    const add = page.getByRole('button', { name: 'Add 3 to calendar' })
+    assert.equal(await add.isDisabled(), true, 'a task without a day cannot be added')
+    await page.getByRole('button', { name: 'Remove Not a task' }).click()
+    await list.getByRole('button', { name: /^Send invoice/ }).click()
+    await page.getByLabel('Date', { exact: true }).fill(scheduledDate)
+    await shot('review')
+    const storedTitles = () => page.evaluate(async (modulePath) => {
+      const store = await import(modulePath)
+      const database = await store.loadLocalDatabase('browser-login-account')
+      return database.tasks
+        .filter((task: { calendar_requested?: boolean }) => task.calendar_requested)
+        .map((task: { title: string; scheduled_date: string; start_time: string | null }) => [task.title, task.scheduled_date, task.start_time])
+    }, '/src/lib/local/store.ts')
+    assert.deepEqual(await storedTitles(), [], 'nothing is saved before approval')
+    await page.getByRole('button', { name: 'Add 2 to calendar' }).click()
+    await page.getByRole('button', { name: 'Speak again' }).waitFor()
+    assert.deepEqual(await storedTitles(), [
+      ['Call Danny', scheduledDate, '10:00'],
+      ['Send invoice', scheduledDate, null],
+    ])
+    assert.equal(await page.getByText(/in your calendar\./).count(), 0, 'a calendar write is not claimed without confirmation')
+    await page.getByRole('heading', { name: '2 saved.' }).waitFor({ timeout: 15_000 })
+    await shot('done')
+    await page.getByRole('button', { name: 'Speak again' }).click()
+    assert.equal(await dictation.inputValue(), '')
+    await page.getByRole('link', { name: 'Settings', exact: true }).click()
+    await page.getByRole('link', { name: 'Full Workspace' }).click()
+    await page.waitForURL('**/app/today')
     await page.getByRole('button', { name: 'Set up my day' }).click({ timeout: 5_000 })
     const firstQuestion = page.getByRole('heading', { name: 'What should I call you?' })
     const nextButton = page.getByRole('button', { name: 'Next' })
@@ -269,8 +415,9 @@ test('the app starts in a Vite development browser without server-only module er
     await setupBannerHeading.waitFor({ state: 'visible', timeout: 5_000 })
     await page.getByRole('button', { name: 'Later' }).click()
     await setupBannerHeading.waitFor({ state: 'hidden', timeout: 5_000 })
-    await page.getByRole('link', { name: 'Goals', exact: true }).click()
-    await page.getByRole('link', { name: 'Today', exact: true }).click()
+    await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'To schedule' }).click()
+    await page.getByRole('button', { name: 'Open navigation menu' }).click()
+    await page.getByRole('link', { name: 'Full Workspace' }).click()
     await setupBannerHeading.waitFor({ state: 'visible', timeout: 5_000 })
 
     await page.evaluate(async (modulePath) => {
