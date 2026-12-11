@@ -2,579 +2,89 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>HealthyFlow — Your whole day, on one page</title>
-  <meta name="description" content="Tasks, food, training, weight — one timeline that rolls itself forward. HealthyFlow makes the day the unit, instead of scattering it across five apps." />
-  <meta property="og:title" content="HealthyFlow — Your whole day, on one page" />
-  <meta property="og:description" content="Tasks, food, training, weight — on one timeline that rolls itself forward." />
-  <!-- Absolute URL is required: scrapers (Facebook, X, LinkedIn, iMessage, WhatsApp)
-       reject relative og:image paths, which would leave every shared ad link
-       without a preview image. -->
-  <meta property="og:image" content="https://healthyflow.app/landing/today-desktop.jpg" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>HealthyFlow — Say it. It’s in your calendar.</title>
+  <meta name="description" content="Say everything you just promised in one breath. HealthyFlow turns it into one list, you check it, and it goes into your iPhone calendar." />
+  <meta property="og:title" content="HealthyFlow — Say it. It’s in your calendar." />
+  <meta property="og:description" content="Say everything you just promised in one breath. HealthyFlow turns it into one list, you check it, and it goes into your iPhone calendar." />
+  <!-- Scrapers reject relative og:image paths. -->
+  <meta property="og:image" content="https://healthyflow.app/landing/speak/share.jpg" />
   <meta property="og:url" content="https://healthyflow.app/" />
   <meta property="og:type" content="website" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="HealthyFlow — Your whole day, on one page" />
-  <meta name="twitter:description" content="Tasks, food, training, weight — on one timeline that rolls itself forward." />
-  <meta name="twitter:image" content="https://healthyflow.app/landing/today-desktop.jpg" />
-  <link rel="icon" type="image/svg+xml" href="/icons/icon-dark.svg" media="(prefers-color-scheme: dark)" />
-  <link rel="icon" type="image/svg+xml" href="/icons/icon-light.svg" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#A9C7B6" />
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192x192.png" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
-  <!-- Resolve the theme before first paint so the paper/night swap never flashes.
-       Must stay above the stylesheet-dependent markup and mirror the toggle's
-       storage key ('hf-landing-theme'). -->
-  <script>
-    (function () {
-      var saved = null
-      try { saved = localStorage.getItem('hf-landing-theme') } catch (e) {}
-      var t = saved === 'day' || saved === 'night'
-        ? saved
-        : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'day')
-      document.documentElement.setAttribute('data-theme', t)
-      // The hero screenshot exists in both app themes and CSS hides the one that
-      // does not match (see .shot-night / .shot-day). Both are lazy so the hidden
-      // one is never fetched, which also costs the visible one its priority —
-      // preloading here, before <body> is parsed, buys that back.
-      var link = document.createElement('link')
-      link.rel = 'preload'
-      link.as = 'image'
-      link.type = 'image/webp'
-      link.href = t === 'night' ? './landing/today-mobile.webp' : './landing/today-mobile-light.webp'
-      document.head.appendChild(link)
-    })()
-  </script>
+  <!-- System fonts on purpose: loading Google Fonts sends every EU visitor's IP to Google. -->
   <style>
-    :root {
-      color-scheme: light;
-      --canvas: #EDEAE3; --surface: #F7F5F0; --surface-0: rgba(247,245,240,0); --raised: #FFFEFB;
-      --line: #DCD5C8; --hairline: #E2DCD1; --border: #CFC7B8;
-      --ink: #1A1917; --ink-2: #55524B; --ink-3: #6B675C; --ink-4: #8B857A; --on-ink: #F7F5F0;
-      --accent: #46655A; --accent-strong: #2F473F; --accent-soft: #E4EDE7; --on-accent: #F7F5F0;
-      --header-bg: rgba(237,234,227,0.88); --bezel: #1A1917;
-      --shadow-strong: rgba(26,25,23,0.5); --shadow-card: rgba(26,25,23,0.45);
-      --band-bg: #1A1917; --band-ink: #F7F5F0; --band-ink-2: #BDB6A8; --band-ink-3: #E4E0D6;
-      --band-line: #4A4741; --band-hairline: #2C2A26; --band-faint: #8B857A;
-      --band-btn-bg: #F7F5F0; --band-btn-ink: #1A1917; --band-btn-hover: #E4EDE7;
-
-      --font-display: 'Space Grotesk', system-ui, sans-serif;
-      --font-body: 'Inter', system-ui, -apple-system, sans-serif;
-      --shell: 1120px;
-      --gutter: 32px;
-    }
-    [data-theme="night"] {
-      color-scheme: dark;
-      --canvas: #101215; --surface: #1A1D22; --surface-0: rgba(26,29,34,0); --raised: #23272E;
-      --line: #2A2D34; --hairline: #24272D; --border: #3A4048;
-      --ink: #F2F3F5; --ink-2: #A7ADB7; --ink-3: #8E949E; --ink-4: #7E8590; --on-ink: #14161A;
-      --accent: #A9C7B6; --accent-strong: #C6DCCF; --accent-soft: #23302A; --on-accent: #14201A;
-      --header-bg: rgba(16,18,21,0.9); --bezel: #2A2D34;
-      --shadow-strong: rgba(0,0,0,0.65); --shadow-card: rgba(0,0,0,0.55);
-      --band-bg: #1A1D22; --band-ink: #F2F3F5; --band-ink-2: #A7ADB7; --band-ink-3: #E3E6EA;
-      --band-line: #3A4048; --band-hairline: #2A2D34; --band-faint: #8E949E;
-      --band-btn-bg: #A9C7B6; --band-btn-ink: #14201A; --band-btn-hover: #C6DCCF;
-    }
-
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-    html { scroll-behavior: smooth; scroll-padding-top: 88px; background: var(--canvas); }
-    body {
-      background: var(--canvas);
-      color: var(--ink);
-      font-family: var(--font-body);
-      font-size: 16px;
-      line-height: 1.6;
-      -webkit-font-smoothing: antialiased;
-      overflow-x: hidden;
-    }
-    h1, h2, h3 { font-family: var(--font-display); font-weight: 600; letter-spacing: -0.02em; }
-    a { color: inherit; text-decoration: none; }
+    :root { color-scheme: light; --sage: #A9C7B6; --sage-light: #C6DCCF; --ink: #14201A; --ink-2: #2E4439; --night: #16181C; --paper: #F2F3F5; --grey: #A7ADB7; }
+    * { box-sizing: border-box; margin: 0; }
+    html { scroll-behavior: smooth; }
+    body { background: var(--sage); color: var(--ink); font: 17px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: clip; }
+    a { color: inherit; }
     img { display: block; max-width: 100%; }
-
-    .wrap { max-width: var(--shell); margin: 0 auto; padding: 0 var(--gutter); }
-    section { padding: 96px 0 0; }
-
-    /* ---------- shared type ---------- */
-    .kicker {
-      font-family: var(--font-body);
-      font-size: 11px;
-      font-weight: 500;
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
-      color: var(--ink-3);
+    h1, h2 { font-weight: 700; letter-spacing: -.03em; line-height: 1.05; text-wrap: balance; }
+    .wrap { width: min(1080px, 100%); margin-inline: auto; padding-inline: max(24px, env(safe-area-inset-left, 0px)); }
+    header { display: flex; align-items: center; justify-content: space-between; height: 72px; }
+    .brand { font-weight: 650; text-decoration: none; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 56px; padding: 0 28px; border: 0; border-radius: 16px; background: var(--ink); color: #fff; font: inherit; font-weight: 600; text-decoration: none; white-space: nowrap; cursor: pointer; }
+    .btn:hover { background: #25392F; }
+    .btn-small { min-height: 44px; padding: 0 18px; border-radius: 12px; font-size: 15px; }
+    :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+    footer { display: flex; flex-wrap: wrap; gap: 8px 24px; padding-block: 28px; font-size: 15px; }
+    footer a { text-decoration: none; padding-block: 10px; }
+    footer span { margin-right: auto; padding-block: 10px; }
+    @media (max-width: 520px) { footer span { width: 100%; } }
+    .hero { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 64px; align-items: center; padding-block: 32px 88px; }
+    .hero h1 { font-size: clamp(48px, 7.4vw, 88px); }
+    .hero p { max-width: 430px; margin-top: 24px; font-size: 20px; color: var(--ink-2); }
+    .hero .btn { margin-top: 32px; }
+    .phone { position: relative; width: 100%; aspect-ratio: 390 / 884; border: 10px solid #0B0C0E; border-radius: 52px; overflow: hidden; background: var(--night); }
+    .phone img { position: absolute; inset: auto 0 0; width: 100%; height: auto; }
+    @media (prefers-reduced-motion: no-preference) {
+      .phone img:nth-child(2) { animation: listening 10s infinite; }
+      .phone img:nth-child(3) { animation: review 10s infinite; }
+      @keyframes listening { 0%, 16% { opacity: 0 } 20%, 100% { opacity: 1 } }
+      @keyframes review { 0%, 46% { opacity: 0 } 50%, 100% { opacity: 1 } }
     }
-    .kicker-accent { color: var(--accent); }
-    .section-head { display: flex; flex-direction: column; gap: 10px; max-width: 620px; }
-    .section-title { font-size: clamp(30px, 3.4vw, 40px); line-height: 1.1; }
-    .section-sub { font-size: 16px; line-height: 1.65; color: var(--ink-2); text-wrap: pretty; }
-    .meta {
-      font-family: var(--font-body);
-      font-size: 11px;
-      font-weight: 500;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-      color: var(--ink-3);
-    }
-
-    /* ---------- buttons ---------- */
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      height: 50px;
-      padding: 0 24px;
-      border: none;
-      border-radius: 14px;
-      font-family: var(--font-body);
-      font-size: 15px;
-      font-weight: 500;
-      line-height: 1;
-      white-space: nowrap;
-      cursor: pointer;
-      transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
-    }
-    .btn-primary { background: var(--accent); color: var(--on-accent); }
-    .btn-primary:hover { background: var(--accent-strong); color: var(--on-accent); }
-    .btn-ghost {
-      background: var(--surface);
-      color: var(--ink-2);
-      border: 1px solid var(--border);
-      padding: 0 20px;
-    }
-    .btn-ghost:hover { border-color: var(--accent); color: var(--accent-strong); }
-    .btn-sm { height: 38px; padding: 0 16px; border-radius: 12px; font-size: 14px; }
-
-    /* ---------- header ---------- */
-    .nav {
-      position: sticky;
-      top: 0;
-      z-index: 50;
-      background: var(--header-bg);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      border-bottom: 1px solid var(--line);
-    }
-    .nav-inner {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 24px;
-      height: 68px;
-      max-width: var(--shell);
-      margin: 0 auto;
-      padding: 0 var(--gutter);
-    }
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-family: var(--font-display);
-      font-size: 19px;
-      color: var(--ink);
-      white-space: nowrap;
-    }
-    .brand img { width: 30px; height: 30px; border-radius: 9px; flex: 0 0 auto; }
-    .nav-links { display: flex; align-items: center; gap: 28px; font-size: 14px; color: var(--ink-2); }
-    .nav-links a:hover { color: var(--ink); }
-    .nav-cta { display: flex; align-items: center; gap: 10px; }
-    .nav-login {
-      display: inline-flex;
-      align-items: center;
-      height: 38px;
-      padding: 0 14px;
-      border-radius: 12px;
-      font-size: 14px;
-      font-weight: 500;
-      color: var(--ink-2);
-    }
-    .nav-login:hover { color: var(--ink); }
-
-    /* theme toggle */
-    .theme-toggle {
-      display: flex;
-      gap: 2px;
-      padding: 3px;
-      border-radius: 999px;
-      border: 1px solid var(--line);
-      background: var(--surface);
-    }
-    .theme-toggle button {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      width: 30px;
-      height: 28px;
-      border: none;
-      border-radius: 999px;
-      background: transparent;
-      color: var(--ink-3);
-      cursor: pointer;
-      transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
-    }
-    .theme-toggle button[aria-pressed="true"] {
-      background: var(--raised);
-      color: var(--ink);
-      box-shadow: inset 0 0 0 1px var(--border);
-    }
-    .theme-toggle svg { width: 15px; height: 15px; }
-
-    /* ---------- hero ---------- */
-    .hero {
-      max-width: var(--shell);
-      margin: 0 auto;
-      padding: 76px var(--gutter) 20px;
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) 372px;
-      gap: 56px;
-      align-items: start;
-    }
-    .pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      height: 28px;
-      padding: 0 12px;
-      border-radius: 999px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      font-size: 11px;
-      font-weight: 500;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      color: var(--ink-2);
-    }
-    .pill .dot { width: 6px; height: 6px; border-radius: 999px; background: var(--accent); flex: 0 0 auto; }
-    .hero h1 {
-      margin-top: 22px;
-      font-size: clamp(40px, 6vw, 62px);
-      line-height: 1.02;
-      letter-spacing: -0.035em;
-      text-wrap: balance;
-    }
-    .hero h1 em { font-style: normal; color: var(--accent); }
-    .hero .lede {
-      margin-top: 22px;
-      max-width: 480px;
-      font-size: 17px;
-      line-height: 1.65;
-      color: var(--ink-2);
-      text-wrap: pretty;
-    }
-    .hero-ctas { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
-    .hero-note {
-      margin-top: 20px;
-      font-size: 12px;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-      color: var(--ink-3);
-    }
-
-    /* ---------- device frames (existing product screenshots) ---------- */
-    .frame {
-      padding: 11px;
-      border-radius: 46px;
-      background: var(--bezel);
-      box-shadow: 0 30px 60px -30px var(--shadow-strong);
-    }
-    .frame > * { border-radius: 36px; overflow: hidden; background: var(--surface); }
-    .frame-phone { width: 372px; justify-self: end; }
-    .frame-wide { padding: 10px; border-radius: 22px; box-shadow: 0 24px 48px -28px var(--shadow-card); }
-    .frame-wide > * { border-radius: 14px; }
-
-    /* Every screenshot ships in both app themes; show the one that matches the
-       landing theme, so a light page never displays the dark product. Hiding via
-       display:none (rather than swapping src in JS) keeps this working with the
-       theme toggle, and because both variants are loading="lazy" the browser
-       never fetches the hidden one. Night is hidden by default so the no-JS
-       case — no data-theme attribute, day palette — still shows exactly one. */
-    .shot-night { display: none; }
-    [data-theme="night"] .shot-night { display: inline; }
-    [data-theme="night"] .shot-day { display: none; }
-
-    /* ---------- how it works ---------- */
-    .steps {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 20px;
-      margin-top: 36px;
-    }
-    .step {
-      padding: 26px 24px 28px;
-      border-radius: 20px;
-      border: 1px solid var(--line);
-      background: var(--surface);
-    }
-    .step h3 { margin-top: 16px; font-size: 24px; line-height: 1.2; letter-spacing: -0.01em; }
-    .step p { margin-top: 10px; font-size: 15px; line-height: 1.6; color: var(--ink-2); text-wrap: pretty; }
-
-    /* ---------- product showcase ---------- */
-    .showcase-row {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 56px;
-      align-items: center;
-      margin-top: 56px;
-      padding-top: 40px;
-      border-top: 1px solid var(--line);
-    }
-    .showcase-row.flip .showcase-text { order: 2; }
-    .showcase-row.flip .showcase-media { order: 1; }
-    .showcase-text h3 { margin-top: 14px; font-size: clamp(24px, 2.6vw, 30px); line-height: 1.15; letter-spacing: -0.015em; }
-    .showcase-text p { margin-top: 12px; max-width: 520px; font-size: 16px; line-height: 1.65; color: var(--ink-2); text-wrap: pretty; }
-    .numbered { display: flex; flex-direction: column; gap: 10px; margin-top: 20px; max-width: 520px; list-style: none; }
-    .numbered li {
-      display: flex;
-      gap: 12px;
-      padding-top: 12px;
-      border-top: 1px solid var(--hairline);
-      font-size: 15px;
-      line-height: 1.5;
-      color: var(--ink-2);
-    }
-    .numbered li::before {
-      counter-increment: numbered;
-      content: '0' counter(numbered);
-      flex: none;
-      padding-top: 3px;
-      font-size: 11px;
-      font-weight: 500;
-      color: var(--ink-3);
-    }
-    .numbered { counter-reset: numbered; }
-
-    /* ---------- AI panel ---------- */
-    .ai-panel {
-      padding: 44px 44px 48px;
-      border-radius: 24px;
-      border: 1px solid var(--line);
-      background: var(--surface);
-    }
-    .ai-panel h2 { margin-top: 12px; max-width: 620px; font-size: clamp(28px, 3.2vw, 38px); line-height: 1.1; }
-    .ai-panel .section-sub { margin-top: 12px; max-width: 580px; }
-    .ai-grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 0 40px;
-      margin-top: 32px;
-    }
-    .ai-grid div {
-      padding: 14px 0;
-      border-top: 1px solid var(--hairline);
-      font-size: 15px;
-      color: var(--ink-2);
-    }
-    .credit-note {
-      margin-top: 30px;
-      max-width: 620px;
-      padding: 16px 18px;
-      border-radius: 14px;
-      background: var(--accent-soft);
-      font-size: 14px;
-      line-height: 1.6;
-      color: var(--accent-strong);
-    }
-    .credit-note strong { font-weight: 600; }
-
-    /* ---------- everything grid ---------- */
-    .all-grid {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 1px;
-      margin-top: 32px;
-      background: var(--line);
-      border: 1px solid var(--line);
-      border-radius: 20px;
-      overflow: hidden;
-    }
-    .all-item { padding: 22px 20px; background: var(--surface); }
-    .all-item .name { margin-top: 8px; font-family: var(--font-display); font-size: 20px; color: var(--ink); }
-    .all-item.cta { display: flex; align-items: flex-end; }
-    .all-item.cta a {
-      font-size: 11px;
-      font-weight: 500;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-      color: var(--accent);
-      white-space: nowrap;
-    }
-    /* Keep the arrow decorative so the link's accessible name stays concise. */
-    .all-item.cta a::after { content: ' →'; }
-
-    /* ---------- free v1 ---------- */
-    .v1-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 20px;
-      margin-top: 36px;
-    }
-    .v1-card {
-      display: flex;
-      flex-direction: column;
-      padding: 30px 28px 32px;
-      border-radius: 22px;
-      border: 1px solid var(--line);
-      background: var(--surface);
-    }
-    .v1-card.featured { border-color: var(--ink); background: var(--raised); }
-    .v1-card h3 {
-      margin-top: 14px;
-      font-family: var(--font-display);
-      font-size: clamp(24px, 2.6vw, 30px);
-      line-height: 1.15;
-    }
-    .v1-card > p { margin-top: 12px; color: var(--ink-2); }
-    .v1-card ul { list-style: none; display: flex; flex-direction: column; margin: 22px 0 0; }
-    .v1-card li {
-      padding: 12px 0;
-      border-top: 1px solid var(--hairline);
-      font-size: 15px;
-      line-height: 1.5;
-      color: var(--ink-2);
-    }
-    .v1-card strong { color: var(--ink); }
-    .v1-card .btn { margin-top: 26px; width: 100%; }
-    .local-warning {
-      grid-column: 1 / -1;
-      margin-top: 20px;
-      padding: 26px 28px 28px;
-      border-radius: 22px;
-      border: 1px solid var(--line);
-      background: var(--accent-soft);
-    }
-    .local-warning h3 { font-size: 20px; color: var(--accent-strong); }
-    .local-warning p {
-      margin-top: 8px;
-      font-size: 15px;
-      line-height: 1.6;
-      color: var(--accent-strong);
-    }
-
-    /* ---------- founder ---------- */
-    .founder { max-width: 760px; margin: 0 auto; text-align: center; }
-    .founder .quote {
-      margin-top: 22px;
-      font-family: var(--font-display);
-      font-size: clamp(20px, 2.2vw, 24px);
-      font-weight: 600;
-      line-height: 1.5;
-      color: var(--ink);
-      text-wrap: pretty;
-    }
-    .founder .quote p + p {
-      margin-top: 18px;
-      font-family: var(--font-body);
-      font-size: 16px;
-      font-weight: 400;
-      line-height: 1.7;
-      color: var(--ink-2);
-    }
-    .founder-sig { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 26px; }
-    .founder-sig .avatar {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      width: 38px;
-      height: 38px;
-      border-radius: 999px;
-      background: var(--accent-soft);
-      color: var(--accent);
-      font-family: var(--font-display);
-      font-size: 18px;
-    }
-    .founder-sig .who { text-align: left; font-size: 14px; line-height: 1.35; color: var(--ink-2); }
-    .founder-sig .who strong { display: block; font-weight: 600; color: var(--ink); }
-    .founder > .btn { margin-top: 24px; }
-
-    /* ---------- dark band + footer ---------- */
-    .band { margin-top: 96px; background: var(--band-bg); padding: 0; }
-    .band-inner { max-width: var(--shell); margin: 0 auto; padding: 88px var(--gutter) 92px; text-align: center; }
-    .band h2 { font-size: clamp(34px, 4.6vw, 48px); line-height: 1.08; color: var(--band-ink); }
-    .band p { margin: 16px auto 0; max-width: 520px; font-size: 16px; line-height: 1.65; color: var(--band-ink-2); }
-    .band-ctas { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
-    .band .btn-primary { background: var(--band-btn-bg); color: var(--band-btn-ink); }
-    .band .btn-primary:hover { background: var(--band-btn-hover); color: var(--band-btn-ink); }
-    .band .btn-ghost { background: transparent; border-color: var(--band-line); color: var(--band-ink-3); }
-    .band .btn-ghost:hover { border-color: var(--band-ink); color: var(--band-ink); }
-
-    footer { background: var(--band-bg); border-top: 1px solid var(--band-hairline); }
-    .footer-inner {
-      max-width: var(--shell);
-      margin: 0 auto;
-      padding: 26px var(--gutter);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 20px;
-      flex-wrap: wrap;
-    }
-    .footer-inner .brand { font-size: 17px; color: var(--band-ink); }
-    .footer-inner .brand img { width: 26px; height: 26px; border-radius: 8px; }
-    .footer-inner .copy {
-      font-size: 11px;
-      font-weight: 500;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: var(--band-faint);
-    }
-
-    /* ---------- reveal on scroll ---------- */
-    .reveal { opacity: 0; transform: translateY(14px); transition: opacity 0.5s ease, transform 0.5s ease; }
-    .reveal.visible { opacity: 1; transform: none; }
-
-    @media (prefers-reduced-motion: reduce) {
-      html { scroll-behavior: auto; }
-      .reveal { opacity: 1; transform: none; transition: none; }
-      * { transition-duration: 0.01ms !important; }
-    }
-
-    /* ---------- responsive ---------- */
-    @media (max-width: 1000px) {
-      :root { --gutter: 24px; }
-      .hero { grid-template-columns: minmax(0, 1fr); gap: 48px; padding-top: 56px; }
-      .frame-phone { justify-self: center; }
-      .nav-links { display: none; }
-      .steps { grid-template-columns: 1fr; }
-      .showcase-row { grid-template-columns: minmax(0, 1fr); gap: 32px; }
-      .showcase-row.flip .showcase-text { order: 1; }
-      .showcase-row.flip .showcase-media { order: 2; }
-      .ai-panel { padding: 32px 26px 34px; }
-      .ai-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 28px; }
-      .all-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-      .v1-grid { grid-template-columns: minmax(0, 1fr); }
-      section { padding-top: 72px; }
-      .band { margin-top: 72px; }
-      .band-inner { padding: 64px var(--gutter) 68px; }
-    }
-    @media (max-width: 560px) {
-      :root { --gutter: 18px; }
-      .nav-inner { height: 62px; gap: 10px; }
-      .nav-login { display: none; }
-      .brand { font-size: 17px; gap: 8px; min-width: 0; }
-      .nav-cta { flex: 0 0 auto; gap: 8px; }
-      .nav-cta .btn-sm { padding: 0 12px; font-size: 13px; white-space: nowrap; }
-      .frame-phone { width: 100%; max-width: 340px; padding: 9px; border-radius: 38px; }
-      .frame-phone > * { border-radius: 30px; }
-      .hero-ctas .btn { flex: 1 1 100%; }
-      .ai-grid { grid-template-columns: minmax(0, 1fr); }
-      .all-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .band-ctas .btn { flex: 1 1 100%; }
-    }
-    @media (max-width: 360px) {
-      .brand-name { display: none; }
+    .night { background: var(--night); color: var(--paper); padding-block: clamp(64px, 9vw, 112px); }
+    .night :focus-visible { outline-color: var(--sage); }
+    .breath { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 72px; align-items: center; }
+    .breath blockquote { font-size: clamp(27px, 3.3vw, 38px); line-height: 1.3; font-weight: 600; letter-spacing: -.02em; }
+    .breath ul { list-style: none; padding: 0; }
+    .breath li { display: grid; grid-template-columns: 96px 1fr; gap: 20px; align-items: baseline; padding-block: 16px; border-top: 1px solid #2E333B; }
+    .breath li:first-child { border-top: 0; }
+    .breath li span { color: var(--sage); }
+    .breath li strong { font-weight: 600; font-size: 19px; }
+    .breath li small { display: block; color: var(--grey); font-size: 15px; }
+    .calm { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px 72px; padding-block: clamp(64px, 9vw, 112px); }
+    .calm h2, .end h2 { font-size: clamp(34px, 4.6vw, 54px); }
+    details { border-top: 1px solid rgba(20, 32, 26, .28); }
+    details:last-child { border-bottom: 1px solid rgba(20, 32, 26, .28); }
+    summary { display: flex; justify-content: space-between; gap: 16px; padding-block: 18px; font-weight: 600; cursor: pointer; list-style: none; }
+    summary::-webkit-details-marker { display: none; }
+    summary::after { content: '+'; font-weight: 400; font-size: 22px; line-height: 1.1; }
+    details[open] summary::after { content: '\2212'; }
+    details p { padding-bottom: 20px; color: var(--ink-2); max-width: 46ch; }
+    .end { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 32px; }
+    .end .btn { background: var(--sage); color: var(--ink); }
+    .end .btn:hover { background: var(--sage-light); }
+    @media (max-width: 760px) {
+      .hero { grid-template-columns: minmax(0, 1fr); gap: 44px; padding-block: 24px 64px; }
+      .hero p { font-size: 18px; margin-top: 18px; }
+      .hero .btn { width: 100%; margin-top: 26px; }
+      .phone-box { width: min(300px, 82%); margin-inline: auto; }
+      .breath, .calm { grid-template-columns: minmax(0, 1fr); gap: 36px; }
+      .end .btn { width: 100%; }
     }
   </style>
-  <!-- Product telemetry (PostHog). landing.html is static, so the project key is
-       pasted here directly — PostHog keys are public ingestion-only keys. Keep it
-       in sync with VITE_POSTHOG_KEY; leave empty to disable. The landing pageview
-       captures UTM/referrer, and the same-domain cookie links this visit to the
-       account created after the acquisition CTA. See docs/analytics/README.md. -->
+  <!-- Product telemetry (PostHog). The key is a public ingestion-only key; keep it in
+       sync with VITE_POSTHOG_KEY. Memory persistence: no cookie or browser storage
+       before consent, because the ads run in the EU. UTMs travel in the links. -->
   <script>
     (function () {
       var POSTHOG_KEY = 'phc_AyiQtTFu7EyXVf6ogoTqxCH5fmNTmE3sCEZgt4EgCMRh'
       var POSTHOG_HOST = 'https://eu.i.posthog.com'
-      if (!POSTHOG_KEY || navigator.webdriver) return
+      if (!POSTHOG_KEY || navigator.webdriver || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return
       var s = document.createElement('script')
       s.src = POSTHOG_HOST + '/static/array.js'
       s.async = true
@@ -583,7 +93,7 @@
           api_host: POSTHOG_HOST,
           autocapture: false,
           disable_session_recording: true,
-          persistence: 'localStorage+cookie',
+          persistence: 'memory',
         })
       }
       document.head.appendChild(s)
@@ -591,344 +101,79 @@
   </script>
 </head>
 <body>
-
-  <!-- ======== NAV ======== -->
-  <header class="nav" id="nav">
-    <div class="nav-inner">
-      <a class="brand" href="#top">
-        <img src="./icons/icon-192x192.png" alt="HealthyFlow logo" />
-        <span class="brand-name">HealthyFlow</span>
-      </a>
-      <nav class="nav-links">
-        <a href="#how">How it works</a>
-        <a href="#product">Product</a>
-        <a href="#ai">AI</a>
-        <a href="#free-v1">Free v1</a>
-      </nav>
-      <div class="nav-cta">
-        <div class="theme-toggle" role="group" aria-label="Colour theme">
-          <button type="button" data-theme-btn="day" aria-label="Day" title="Day" aria-pressed="false">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path></svg>
-          </button>
-          <button type="button" data-theme-btn="night" aria-label="Night" title="Night" aria-pressed="false">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 1 1 9.8 4a6.8 6.8 0 0 0 10.2 10.5z"></path></svg>
-          </button>
-        </div>
-        <a class="nav-login" href="/app">Log in</a>
-        <a class="btn btn-primary btn-sm nav-primary" data-access-cta data-placement="navigation" href="/app">Start free</a>
-      </div>
-    </div>
+  <header class="wrap">
+    <a class="brand" href="/">HealthyFlow</a>
+    <a class="btn btn-small" data-signup-cta data-placement="navigation" href="/signup">Get early access</a>
   </header>
 
-  <!-- ======== HERO ======== -->
-  <section class="hero" id="top">
-    <div>
-      <span class="pill"><span class="dot"></span><span>Free v1 · Available now</span></span>
-      <h1>Your whole day,<br />on <em>one</em> page.</h1>
-      <p class="lede">
-        Tasks, food, training, weight — on one timeline that rolls itself forward.
-        Every other app makes you manage things. HealthyFlow manages the day.
-      </p>
-      <div class="hero-ctas">
-        <a class="btn btn-primary" data-access-cta data-placement="hero" href="/app">Start free</a>
-        <a class="btn btn-ghost" data-demo-cta href="/app/demo?source=landing">Watch the demo</a>
-      </div>
-      <p class="hero-note">No account required · Your day remains usable when AI actions run out</p>
-    </div>
-    <div class="frame frame-phone">
+  <main>
+    <section class="hero wrap">
       <div>
-        <picture class="shot-night">
-          <source srcset="./landing/today-mobile.webp" type="image/webp" />
-          <img src="./landing/today-mobile.jpg" alt="HealthyFlow Today view — one timeline holding tasks, habits, meals and workouts" loading="lazy" />
-        </picture>
-        <picture class="shot-day">
-          <source srcset="./landing/today-mobile-light.webp" type="image/webp" />
-          <img src="./landing/today-mobile-light.jpg" alt="HealthyFlow Today view — one timeline holding tasks, habits, meals and workouts" loading="lazy" />
-        </picture>
+        <h1>Say it. It’s in your calendar.</h1>
+        <p>You just left a meeting and promised five things. Say them in one breath, check the list, done.</p>
+        <a class="btn" data-signup-cta data-placement="hero" href="/signup">Get early access</a>
       </div>
-    </div>
-  </section>
+      <div class="phone-box">
+        <div class="phone">
+          <img src="/landing/speak/speak.webp" width="780" height="1688" alt="" />
+          <img src="/landing/speak/listening.webp" width="780" height="1688" alt="" />
+          <img src="/landing/speak/review.webp" width="780" height="1688" alt="HealthyFlow on iPhone: five spoken things as one list, ready to add to the calendar" />
+        </div>
+      </div>
+    </section>
 
-  <!-- ======== HOW IT WORKS ======== -->
-  <section id="how">
-    <div class="wrap">
-      <div class="section-head reveal">
-        <span class="kicker">How it works</span>
-        <h2 class="section-title">One day. One timeline. It carries itself forward.</h2>
-        <p class="section-sub">No rigid forms to fill. You describe the day; HealthyFlow keeps it.</p>
+    <section class="night">
+      <div class="wrap breath">
+        <blockquote>“Call Dana tomorrow at ten, send Tom the quote by Thursday, pay the venue on Friday, meet Lena Monday at three, and lunch with Max on the sixteenth at one.”</blockquote>
+        <ul aria-label="What goes into the calendar">
+          <li><span>Wed 9</span><div><strong>Call Dana</strong><small>10:00</small></div></li>
+          <li><span>Thu 10</span><div><strong>Send Tom the quote</strong><small>All day</small></div></li>
+          <li><span>Fri 11</span><div><strong>Pay the venue</strong><small>All day</small></div></li>
+          <li><span>Mon 14</span><div><strong>Meet Lena</strong><small>15:00</small></div></li>
+          <li><span>Wed 16</span><div><strong>Lunch with Max</strong><small>13:00</small></div></li>
+        </ul>
       </div>
-      <div class="steps reveal">
-        <div class="step">
-          <span class="kicker kicker-accent">Step 01</span>
-          <h3>Say what's on today</h3>
-          <p>Tasks, meals, training, weigh-ins — typed or spoken, in plain language. No forms, no categories to pick.</p>
-        </div>
-        <div class="step">
-          <span class="kicker kicker-accent">Step 02</span>
-          <h3>It lands on the day</h3>
-          <p>Tasks get times, habits recur, meals get macros, weight goes on the curve. Not five apps. One day.</p>
-        </div>
-        <div class="step">
-          <span class="kicker kicker-accent">Step 03</span>
-          <h3>Tomorrow picks it up</h3>
-          <p>Whatever you didn't finish rolls forward on its own. No re-typing yesterday, no guilt list.</p>
-        </div>
-      </div>
-    </div>
-  </section>
+    </section>
 
-  <!-- ======== PRODUCT SHOWCASE ======== -->
-  <section id="product">
-    <div class="wrap">
-      <div class="section-head reveal">
-        <span class="kicker">The product</span>
-        <h2 class="section-title">One day, holding everything you keep in five apps.</h2>
-        <p class="section-sub">Real screens from HealthyFlow — this is the actual product, not a concept.</p>
+    <section class="calm wrap">
+      <h2>One job. For people who work on the move.</h2>
+      <div>
+        <details open><summary>Which calendar does it use?</summary><p>The calendar already on your iPhone. Nothing new to learn.</p></details>
+        <details><summary>Will it add things without asking?</summary><p>No. You see the list first. Change it, remove from it, then add it with one tap.</p></details>
+        <details><summary>What if I don’t say a time?</summary><p>A day with no time becomes an all-day entry. No day at all? It suggests a free slot, clearly marked as a suggestion.</p></details>
+        <details><summary>What happens to what I say?</summary><p>Your iPhone turns speech into text. With your permission, that text goes to OpenAI to make the list.</p></details>
+        <details><summary>What does it cost?</summary><p>It’s free to start.</p></details>
       </div>
+    </section>
 
-      <div class="showcase-row reveal">
-        <div class="showcase-text">
-          <span class="kicker kicker-accent">Talk</span>
-          <h3>Speak it. It's planned.</h3>
-          <p>Type or dictate what's ahead of you and it becomes structured, scheduled items — right category, time, and duration. Then keep talking: Talk answers questions about your own day.</p>
-          <ul class="numbered">
-            <li>Natural language in, structured plan out</li>
-            <li>Voice input for hands-free capture</li>
-            <li>Ask about today, this week, or how a habit is going</li>
-          </ul>
-        </div>
-        <div class="showcase-media">
-          <div class="frame frame-wide">
-            <div>
-              <picture class="shot-night"><source type="image/webp" srcset="./landing/talk-desktop-800.webp 800w, ./landing/talk-desktop-1400.webp 1400w, ./landing/talk-desktop.webp 2880w" sizes="(max-width: 1000px) 92vw, 500px" /><img src="./landing/talk-desktop.jpg" alt="Adding items with Talk in HealthyFlow" loading="lazy" /></picture>
-              <picture class="shot-day"><source type="image/webp" srcset="./landing/talk-desktop-light-800.webp 800w, ./landing/talk-desktop-light-1400.webp 1400w, ./landing/talk-desktop-light.webp 2880w" sizes="(max-width: 1000px) 92vw, 500px" /><img src="./landing/talk-desktop-light.jpg" alt="Adding items with Talk in HealthyFlow" loading="lazy" /></picture>
-            </div>
-          </div>
-        </div>
+    <section class="night">
+      <div class="wrap end">
+        <h2>Stop trying to remember it.</h2>
+        <a class="btn" data-signup-cta data-placement="final" href="/signup">Get early access</a>
       </div>
+    </section>
+  </main>
 
-      <div class="showcase-row flip reveal">
-        <div class="showcase-text">
-          <span class="kicker kicker-accent">Health</span>
-          <h3>One Health tab, three ways to look after yourself</h3>
-          <p>Nutrition, Workouts, and Progress live together instead of three apps in your sidebar. Log a meal in plain language and it breaks into calories and macros; weight charts itself; each one lands back on today's timeline.</p>
-          <ul class="numbered">
-            <li>Meal AI parses food into calories, protein, carbs and fat</li>
-            <li>Weight log with trend and latest-vs-previous delta</li>
-            <li>Track any measurement you care about, with or without a target</li>
-          </ul>
-        </div>
-        <div class="showcase-media">
-          <div class="frame frame-wide">
-            <div>
-              <picture class="shot-night"><source type="image/webp" srcset="./landing/health-desktop-800.webp 800w, ./landing/health-desktop-1400.webp 1400w, ./landing/health-desktop.webp 2880w" sizes="(max-width: 1000px) 92vw, 500px" /><img src="./landing/health-desktop.jpg" alt="Calorie log and weight tracking in HealthyFlow" loading="lazy" /></picture>
-              <picture class="shot-day"><source type="image/webp" srcset="./landing/health-desktop-light-800.webp 800w, ./landing/health-desktop-light-1400.webp 1400w, ./landing/health-desktop-light.webp 2880w" sizes="(max-width: 1000px) 92vw, 500px" /><img src="./landing/health-desktop-light.jpg" alt="Calorie log and weight tracking in HealthyFlow" loading="lazy" /></picture>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="showcase-row reveal">
-        <div class="showcase-text">
-          <span class="kicker kicker-accent">Workouts</span>
-          <h3>Log training in seconds</h3>
-          <p>Sets, reps, weight, time, distance — logged fast with quick-insert from your exercise history. Save a session you repeat as a plan and start from it next time. Your training lives next to your plan, not in another silo.</p>
-          <ul class="numbered">
-            <li>Quick insert from recent and most-used exercises</li>
-            <li>Reusable plans — strength, calisthenics, running, mobility</li>
-            <li>Session history by day, and on the timeline</li>
-          </ul>
-        </div>
-        <div class="showcase-media">
-          <div class="frame frame-wide">
-            <div>
-              <picture class="shot-night"><source type="image/webp" srcset="./landing/workouts-desktop-800.webp 800w, ./landing/workouts-desktop-1400.webp 1400w, ./landing/workouts-desktop.webp 2880w" sizes="(max-width: 1000px) 92vw, 500px" /><img src="./landing/workouts-desktop.jpg" alt="Workout tracker in HealthyFlow" loading="lazy" /></picture>
-              <picture class="shot-day"><source type="image/webp" srcset="./landing/workouts-desktop-light-800.webp 800w, ./landing/workouts-desktop-light-1400.webp 1400w, ./landing/workouts-desktop-light.webp 2880w" sizes="(max-width: 1000px) 92vw, 500px" /><img src="./landing/workouts-desktop-light.jpg" alt="Workout tracker in HealthyFlow" loading="lazy" /></picture>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ======== AI ======== -->
-  <section id="ai">
-    <div class="wrap">
-      <div class="ai-panel reveal">
-        <span class="kicker">AI, where it helps</span>
-        <h2>The fastest way in.</h2>
-        <p class="section-sub">AI isn't the point — the day is. It removes the typing between what's in your head and what's on your timeline.</p>
-        <div class="ai-grid">
-          <div>Breaks down your tasks</div>
-          <div>Plans your day</div>
-          <div>Parses meals into macros</div>
-          <div>Understands natural language</div>
-          <div>Answers questions about your day</div>
-          <div>Keeps your context, day after day</div>
-        </div>
-        <p class="credit-note">
-          <strong>AI has a clear allowance.</strong> Text uses one action, photos use five, and advanced models use ten. The rest of your day keeps working when the allowance is gone.
-        </p>
-      </div>
-    </div>
-  </section>
-
-  <!-- ======== EVERYTHING IN ONE PLACE ======== -->
-  <section id="everything">
-    <div class="wrap">
-      <div class="section-head reveal">
-        <span class="kicker">All of it, together</span>
-        <h2 class="section-title">Everything that lives on a day.</h2>
-        <p class="section-sub">Stop stitching your day together across five different apps.</p>
-      </div>
-      <div class="all-grid reveal">
-        <div class="all-item"><span class="meta">Plan</span><p class="name">Timeline</p></div>
-        <div class="all-item"><span class="meta">Plan</span><p class="name">Tasks</p></div>
-        <div class="all-item"><span class="meta">Plan</span><p class="name">Habits</p></div>
-        <div class="all-item"><span class="meta">Plan</span><p class="name">Rollover</p></div>
-        <div class="all-item"><span class="meta">Connect</span><p class="name">Google Calendar</p></div>
-        <div class="all-item"><span class="meta">Health</span><p class="name">Nutrition</p></div>
-        <div class="all-item"><span class="meta">Health</span><p class="name">Workouts</p></div>
-        <div class="all-item"><span class="meta">Health</span><p class="name">Weight</p></div>
-        <div class="all-item"><span class="meta">Health</span><p class="name">Progress</p></div>
-        <div class="all-item"><span class="meta">Capture</span><p class="name">Talk</p></div>
-        <div class="all-item"><span class="meta">Capture</span><p class="name">Voice</p></div>
-        <div class="all-item cta"><a data-access-cta data-placement="everything_grid" href="/app">Start free</a></div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ======== FREE V1 ======== -->
-  <section id="free-v1">
-    <div class="wrap">
-      <div class="section-head reveal">
-        <span class="kicker">Free v1</span>
-        <h2 class="section-title">The whole day is free.</h2>
-        <p class="section-sub">Start as a Guest without an account. Claim your account only when you want a recurring AI allowance.</p>
-      </div>
-      <div class="v1-grid">
-        <div class="v1-card reveal">
-          <span class="kicker">Guest</span>
-          <h3>Begin without an account.</h3>
-          <p>A Guest receives <strong>10 AI actions once</strong>.</p>
-          <ul>
-            <li>The full timeline — tasks, habits, records, rollover</li>
-            <li>Health on the same day — nutrition, weight, workouts, progress</li>
-            <li>Your day keeps working after the AI allowance is used</li>
-          </ul>
-          <a class="btn btn-ghost" data-access-cta data-placement="guest" href="/app">Start free</a>
-        </div>
-        <div class="v1-card featured reveal">
-          <span class="kicker">Claimed account</span>
-          <h3>Keep a recurring AI allowance.</h3>
-          <p>A claimed account receives <strong>15 AI actions each calendar month</strong>.</p>
-          <ul>
-            <li>Claim converts your Guest identity in place</li>
-            <li>Unused Guest actions remain available</li>
-            <li>There is no purchase path in v1</li>
-          </ul>
-          <a class="btn btn-primary" data-access-cta data-placement="claimed_account" href="/app">Start free</a>
-        </div>
-        <div class="local-warning reveal">
-          <h3>Your day stays on this device.</h3>
-          <p><strong>Cloud cannot be obtained in v1.</strong> Your Local day is not backed up or moved to a new device. Claim gives you an account identity and recurring free AI actions; it does not add Cloud.</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ======== FOUNDER NOTE ======== -->
-  <section id="founder">
-    <div class="wrap">
-      <div class="founder reveal">
-        <span class="kicker">A note from the founder</span>
-        <blockquote class="quote">
-          <p>HealthyFlow started as the system I built for myself. Tasks in one app, habits in another, calories in a third, workouts in a fourth — and a calendar that knew nothing about any of them. Every day began with app-switching instead of doing.</p>
-          <p>So I built one place that takes whatever's in my head, in plain language, and turns it into a day I can actually follow. It changed how I work and how I take care of myself — and now I'd love it to do the same for you.</p>
-          <p><strong>Founders Club</strong> is the direct line for early feedback and to request additional free actions. It is a conversation, not something for sale.</p>
-        </blockquote>
-        <div class="founder-sig">
-          <span class="avatar">O</span>
-          <span class="who"><strong>Ori</strong>Founder, HealthyFlow</span>
-        </div>
-        <a class="btn btn-ghost" href="/app/settings/account-billing#founders-club">Open Founders Club</a>
-      </div>
-    </div>
-  </section>
-
-  <!-- ======== FINAL CTA BAND ======== -->
-  <section class="band">
-    <div class="band-inner">
-      <h2 class="reveal">Ready to get your day back?</h2>
-      <p class="reveal">One timeline. It rolls itself forward. Free, local-first, and available now.</p>
-      <div class="band-ctas reveal">
-        <a class="btn btn-primary" data-access-cta data-placement="final" href="/app">Start free</a>
-        <a class="btn btn-ghost" data-demo-cta href="/app/demo?source=landing">Watch the demo</a>
-      </div>
-    </div>
-  </section>
-
-  <!-- ======== FOOTER ======== -->
-  <footer>
-    <div class="footer-inner">
-      <a class="brand" href="#top">
-        <img src="./icons/icon-192x192.png" alt="" />
-        HealthyFlow
-      </a>
-      <div class="copy">© 2026 HealthyFlow · Built with care</div>
-    </div>
+  <footer class="wrap">
+    <span>© 2026 HealthyFlow</span>
+    <a href="/app/privacy">Privacy</a>
+    <a href="/app/terms">Terms</a>
+    <a href="/app/support">Support</a>
   </footer>
-
   <script>
-    // Day / night toggle. The pre-paint script in <head> already set data-theme;
-    // this only keeps the button state in sync and persists explicit choices.
-    const themeButtons = document.querySelectorAll('[data-theme-btn]');
-    const paintTheme = (theme) => {
-      document.documentElement.setAttribute('data-theme', theme);
-      themeButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.themeBtn === theme)));
-    };
-    paintTheme(document.documentElement.getAttribute('data-theme') || 'day');
-    themeButtons.forEach((b) => {
-      b.addEventListener('click', () => {
-        const theme = b.dataset.themeBtn;
-        paintTheme(theme);
-        try { localStorage.setItem('hf-landing-theme', theme); } catch (_e) {}
-      });
-    });
-
-    const accessCtas = document.querySelectorAll('[data-access-cta]');
-
-    accessCtas.forEach((el) => {
-      el.addEventListener('click', () => {
-        if (!window.posthog) return;
-        window.posthog.capture('signup_cta_clicked', {
-          destination: 'app',
-          placement: el.dataset.placement,
-          access_mode: 'open',
-        });
-      });
-    });
-
-    const campaignParams = new URLSearchParams(location.search);
-    document.querySelectorAll('[data-demo-cta]').forEach((el) => {
-      const href = new URL(el.getAttribute('href'), location.origin);
-      ['utm_source', 'utm_medium', 'utm_campaign'].forEach((name) => {
-        const value = campaignParams.get(name);
-        if (value) href.searchParams.set(name, value);
-      });
-      el.setAttribute('href', `${href.pathname}${href.search}`);
-    });
-
-    // Reveal-on-scroll animations
-    const observer = new IntersectionObserver((entries) => {
-      for (const e of entries) {
-        if (e.isIntersecting) {
-          e.target.classList.add('visible');
-          observer.unobserve(e.target);
-        }
-      }
-    }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
-    document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+    document.querySelectorAll('[data-signup-cta]').forEach(function (el) {
+      var href = new URL(el.getAttribute('href'), location.origin)
+      var params = new URLSearchParams(location.search)
+      ;['utm_source', 'utm_medium', 'utm_campaign', 'utm_content'].forEach(function (name) {
+        var value = params.get(name)
+        if (value) href.searchParams.set(name, value)
+      })
+      el.setAttribute('href', href.pathname + href.search)
+      el.addEventListener('click', function () {
+        if (!window.posthog) return
+        window.posthog.capture('signup_cta_clicked', { destination: 'early_access', placement: el.dataset.placement })
+      })
+    })
   </script>
 </body>
 </html>

@@ -335,16 +335,16 @@ export default function LoginPage() {
     const value = initialParams.get(name)
     if (value) demoSearch.set(name, value)
   }
-  const heading = inviteSignup ? "You're invited" : mode === 'signup' ? 'Create your account' : 'Your whole day, on one page'
+  const heading = inviteSignup ? "You're invited" : mode === 'signup' ? 'Create your account' : 'Say it. It’s in your calendar.'
   const supportingCopy = inviteSignup
     ? 'Create your account to start planning with HealthyFlow.'
     : mode === 'signup'
       ? demoMeta
         ? `Start your clean workspace with: “${demoMeta.activationPrompt}”`
-        : 'Start with one place for your tasks, habits, health, and workouts.'
+        : 'Speak, check the list, and add it to your calendar.'
       : isNativeIOS
-        ? 'Start without an account, or sign in to pick up your day.'
-        : 'Sign in to pick up your day.'
+        ? 'Start without an account, or sign in.'
+        : 'Sign in to continue.'
 
   return (
     <div className="native-auth-page relative flex min-h-screen items-start justify-center bg-page px-4 py-6 sm:items-center sm:py-10">

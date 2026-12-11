@@ -1,3 +1,9 @@
+### 2026-12-11 14:33 — `feat/voice-calendar`
+
+The public site now sells one job: "Say it. It's in your calendar." `landing.html` is rewritten, a new `/signup` page collects early-access emails through Netlify Forms, and three vertical Speak ads plus feed images live in `video/src/speak.tsx`. Both pages drop Google Fonts and keep PostHog in memory only for EU visitors. The landing Playwright spec passes 3/3 with the form POST mocked; nothing is deployed, and the form still has to be connected in Netlify before sign-ups are saved. The Speak app flow these pages describe is still uncommitted on this branch.
+
+---
+
 ### 2026-11-19 12:45 — `feat/today-calendar-day-list`
 
 Tasks ChatGPT added "for today" appeared in Anytime as four weeks old: `add_task` saved whatever `scheduledDate` the model guessed, and the field told the model nothing. The field now says to omit it for today, and a date before yesterday (UTC) is refused with a recoverable error that states today's date, so the model corrects itself or asks. The write-capability tests now pin their clock to the 2026-07-02 they were written for. Edit Task is portalled to `document.body` with a dialog role, padding and a plain "Save Changes", so the app header and tab bar no longer cover it on phones (hermetic test reproduces the covering and now passes). Backend 1026 tests and build pass; the isolated Today run shows only the 12 failures already on `main`.

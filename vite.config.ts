@@ -38,6 +38,11 @@ export default defineConfig(({ command, mode }) => {
               req.url = '/landing.html'
               return next()
             }
+            // Netlify serves signup.html at /signup by itself; Vite does not.
+            if (path === '/signup') {
+              req.url = '/signup.html'
+              return next()
+            }
             if (legacyRoutes.includes(path)) {
               res.statusCode = 301
               res.setHeader('Location', `/app${req.url}`)

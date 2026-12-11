@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>HealthyFlow — Get early access</title>
+  <meta name="description" content="Speak, check one list, and it’s in your iPhone calendar. Leave your email and hear when it’s ready." />
+  <meta property="og:title" content="HealthyFlow — Get early access" />
+  <meta property="og:description" content="Speak, check one list, and it’s in your iPhone calendar. Leave your email and hear when it’s ready." />
+  <!-- Scrapers reject relative og:image paths. -->
+  <meta property="og:image" content="https://healthyflow.app/landing/speak/share.jpg" />
+  <meta property="og:url" content="https://healthyflow.app/signup" />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="theme-color" content="#A9C7B6" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192x192.png" />
+  <!-- System fonts on purpose: loading Google Fonts sends every EU visitor's IP to Google. -->
+  <style>
+    :root { color-scheme: light; --sage: #A9C7B6; --sage-light: #C6DCCF; --ink: #14201A; --ink-2: #2E4439; --night: #16181C; --paper: #F2F3F5; --grey: #A7ADB7; }
+    * { box-sizing: border-box; margin: 0; }
+    html { scroll-behavior: smooth; }
+    body { background: var(--sage); color: var(--ink); font: 17px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: clip; }
+    a { color: inherit; }
+    img { display: block; max-width: 100%; }
+    h1, h2 { font-weight: 700; letter-spacing: -.03em; line-height: 1.05; text-wrap: balance; }
+    .wrap { width: min(1080px, 100%); margin-inline: auto; padding-inline: max(24px, env(safe-area-inset-left, 0px)); }
+    header { display: flex; align-items: center; justify-content: space-between; height: 72px; }
+    .brand { font-weight: 650; text-decoration: none; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 56px; padding: 0 28px; border: 0; border-radius: 16px; background: var(--ink); color: #fff; font: inherit; font-weight: 600; text-decoration: none; white-space: nowrap; cursor: pointer; }
+    .btn:hover { background: #25392F; }
+    .btn-small { min-height: 44px; padding: 0 18px; border-radius: 12px; font-size: 15px; }
+    :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+    footer { display: flex; flex-wrap: wrap; gap: 8px 24px; padding-block: 28px; font-size: 15px; }
+    footer a { text-decoration: none; padding-block: 10px; }
+    footer span { margin-right: auto; padding-block: 10px; }
+    @media (max-width: 520px) { footer span { width: 100%; } }
+    body { min-height: 100svh; display: flex; flex-direction: column; }
+    main { flex: 1; display: grid; align-content: center; padding-block: 32px 64px; }
+    main > div { max-width: 560px; }
+    h1 { font-size: clamp(42px, 7vw, 68px); }
+    main p { margin-top: 18px; font-size: 19px; color: var(--ink-2); }
+    form { margin-top: 32px; }
+    label { display: block; margin-bottom: 8px; font-weight: 600; }
+    .row { display: flex; gap: 12px; }
+    input[type=email] { flex: 1; min-width: 0; min-height: 56px; padding: 0 18px; border: 2px solid var(--ink); border-radius: 16px; background: #fff; color: var(--ink); font: inherit; }
+    [hidden] { display: none !important; }
+    form .small { margin-top: 14px; font-size: 15px; }
+    form .error { margin-top: 14px; font-size: 16px; font-weight: 600; color: #7A1616; }
+    .btn:disabled { opacity: .6; cursor: default; }
+    @media (max-width: 520px) { .row { flex-direction: column; } }
+  </style>
+  <!-- Product telemetry (PostHog). The key is a public ingestion-only key; keep it in
+       sync with VITE_POSTHOG_KEY. Memory persistence: no cookie or browser storage
+       before consent, because the ads run in the EU. UTMs travel in the links. -->
+  <script>
+    (function () {
+      var POSTHOG_KEY = 'phc_AyiQtTFu7EyXVf6ogoTqxCH5fmNTmE3sCEZgt4EgCMRh'
+      var POSTHOG_HOST = 'https://eu.i.posthog.com'
+      if (!POSTHOG_KEY || navigator.webdriver || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return
+      var s = document.createElement('script')
+      s.src = POSTHOG_HOST + '/static/array.js'
+      s.async = true
+      s.onload = function () {
+        window.posthog.init(POSTHOG_KEY, {
+          api_host: POSTHOG_HOST,
+          autocapture: false,
+          disable_session_recording: true,
+          persistence: 'memory',
+        })
+      }
+      document.head.appendChild(s)
+    })()
+  </script>
+</head>
+<body>
+  <header class="wrap">
+    <a class="brand" href="/">HealthyFlow</a>
+    <a href="/app">Log in</a>
+  </header>
+
+  <main class="wrap">
+    <div id="ask">
+      <h1>Be first to just say it.</h1>
+      <p>The new HealthyFlow is coming to iPhone. Leave your email and we’ll tell you when it’s ready.</p>
+      <!-- Netlify Forms stores these rows; it detects the form from this HTML at deploy. -->
+      <form id="early-access" name="early-access" method="POST" action="/signup.html" data-netlify="true" data-netlify-honeypot="company">
+        <input type="hidden" name="form-name" value="early-access" />
+        <input type="hidden" name="utm_source" /><input type="hidden" name="utm_medium" /><input type="hidden" name="utm_campaign" /><input type="hidden" name="utm_content" />
+        <div hidden><label>Leave this empty <input name="company" tabindex="-1" autocomplete="off" /></label></div>
+        <label for="email">Email</label>
+        <div class="row">
+          <input id="email" type="email" name="email" required autocomplete="email" inputmode="email" />
+          <button class="btn" type="submit">Get early access</button>
+        </div>
+        <p class="error" id="form-error" role="alert" hidden>That didn’t save. Please try again.</p>
+        <p class="small">One email when it’s ready. Nothing else. <a href="/app/privacy">Privacy</a></p>
+      </form>
+    </div>
+    <div id="joined" hidden>
+      <h1 tabindex="-1">You’re on the list.</h1>
+      <p>We’ll email you when it’s ready.</p>
+    </div>
+  </main>
+
+  <footer class="wrap">
+    <span>© 2026 HealthyFlow</span>
+    <a href="/app/privacy">Privacy</a>
+    <a href="/app/terms">Terms</a>
+    <a href="/app/support">Support</a>
+  </footer>
+  <script>
+    (function () {
+      var form = document.getElementById('early-access')
+      var error = document.getElementById('form-error')
+      var button = form.querySelector('button')
+      var params = new URLSearchParams(location.search)
+      ;['utm_source', 'utm_medium', 'utm_campaign', 'utm_content'].forEach(function (name) {
+        form.elements[name].value = params.get(name) || ''
+      })
+      form.addEventListener('submit', async function (event) {
+        event.preventDefault()
+        error.hidden = true
+        button.disabled = true
+        try {
+          var response = await fetch('/signup.html', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams(new FormData(form)).toString(),
+          })
+          if (!response.ok) throw new Error('status ' + response.status)
+          document.getElementById('ask').hidden = true
+          var done = document.getElementById('joined')
+          done.hidden = false
+          done.querySelector('h1').focus()
+          if (window.posthog) window.posthog.capture('early_access_joined', { campaign: params.get('utm_campaign'), ad: params.get('utm_content') })
+        } catch (_error) {
+          error.hidden = false
+          button.disabled = false
+        }
+      })
+    })()
+  </script>
+</body>
+</html>
