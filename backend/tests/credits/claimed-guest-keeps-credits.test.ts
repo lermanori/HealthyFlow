@@ -12,6 +12,7 @@ import { db } from '../../src/supabase-client'
 
 jest.mock('../../src/supabase-client', () => ({
   db: {
+    getPremiumEntitlement: jest.fn().mockResolvedValue(null),
     getLatestAiConsentDecision: jest.fn().mockResolvedValue({
       decision: 'accepted',
       disclosure_version: '2026-09-28.openai.v1',

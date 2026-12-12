@@ -32,6 +32,7 @@ const baseSummary = {
     lastMonthlyGrantAt: null,
     updatedAt: null,
   },
+  premium: { active: false, expiresAt: null, textDailyCap: 100 },
 } satisfies CreditSummary
 
 test('an available lazy Guest grant is included without changing stored balance', () => {

@@ -28,6 +28,7 @@ import { daySummaryRoutes } from './routes/day-summary'
 import { mobileRoutes } from './routes/mobile'
 import { goalRoutes } from './routes/goals'
 import { mailRoutes } from './routes/mail'
+import { premiumRoutes } from './routes/premium'
 import { initDatabase } from './db/database'
 import { db } from './supabase-client'
 import { startProactivityScheduler } from './proactivity'
@@ -161,6 +162,7 @@ app.use('/api/projects', projectRoutes)
 app.use('/api/work', workRoutes)
 app.use('/api/calendar', calendarRoutes)
 app.use('/api/credits', creditsRoutes)
+app.use('/api/premium', premiumRoutes)
 app.use('/api/settings', settingsRoutes)
 app.use('/api/goals', goalRoutes)
 app.use('/api/sync', syncRoutes)

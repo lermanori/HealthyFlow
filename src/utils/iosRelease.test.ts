@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { execSync } from 'node:child_process'
 import { describe, it } from 'node:test'
 
 const project = readFileSync('ios/App/App.xcodeproj/project.pbxproj', 'utf8')
@@ -60,9 +61,14 @@ describe('free-v1 iOS release configuration', () => {
     assert.equal((project.match(/PRODUCT_BUNDLE_IDENTIFIER = app\.healthyflow\.mobile\.widget;/g) ?? []).length, 2)
   })
 
-  it('contains no v1 payment SDK or native purchase package', () => {
-    const dependencySources = `${packageJson}\n${nativePackage}`
-    assert.doesNotMatch(dependencySources, /revenuecat|purchases-capacitor|lemon.?squeezy|storekit/i)
+  it('buys only through Apple, via RevenueCat (ADR-0028)', () => {
+    assert.match(packageJson, /"@revenuecat\/purchases-capacitor"/)
+    assert.doesNotMatch(packageJson, /lemon.?squeezy|stripe|paddle/i)
+  })
+
+  it('imports the purchase SDK in exactly one file', () => {
+    const importers = execSync(`grep -rl --exclude='*.test.ts' "from '@revenuecat/purchases-capacitor'" src`, { encoding: 'utf8' }).trim().split('\n')
+    assert.deepEqual(importers, ['src/lib/purchases.ts'])
   })
 
   it('records the exact free-v1 entitlement and local-data contract', () => {

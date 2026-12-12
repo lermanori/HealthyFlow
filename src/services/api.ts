@@ -43,7 +43,7 @@ import CreditContracts, {
   type ActionPrice,
   type CreditSubscriptionPricing,
   type CreditSubscriptionState,
-  type CreditSummary,
+  type ReadableCreditSummary as CreditSummary,
 } from '../../backend/src/credit-contracts'
 import ContactMessageContracts, {
   type ContactMessage,
@@ -1253,6 +1253,7 @@ export const creditsService = {
     const availableActions = availableActionCount(summary)
     analytics.setUserProperties({
       subscription_active: summary.subscription.active,
+      ...(summary.premium ? { premium_active: summary.premium.active } : {}),
       ...(availableActions === null
         ? {}
         : {
@@ -1266,6 +1267,13 @@ export const creditsService = {
     }
     return summary
   },
+}
+
+const PremiumStateSchema = z.object({ active: z.boolean(), expiresAt: z.string().nullable() })
+
+export const premiumService = {
+  /** Asks the server to re-read Premium from RevenueCat, after a purchase or restore. */
+  refresh: async () => PremiumStateSchema.parse((await api.post('/premium/refresh')).data),
 }
 
 export const contactMessagesService = {

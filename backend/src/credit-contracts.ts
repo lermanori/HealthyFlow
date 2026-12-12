@@ -83,6 +83,16 @@ export const ReadableFreeCreditGrantSchema = FreeCreditGrantSchema.catch({
   reason: 'This version cannot read the current action entitlement. Updating the app will fix it.',
 })
 
+/** Size of each free package, so the app can tell how much of it is used. */
+export const FREE_PACKAGE_SIZE = { guest_initial: 10, monthly: 15 } as const
+
+export const PremiumSummarySchema = z.object({
+  active: z.boolean(),
+  expiresAt: z.string().nullable(),
+  textDailyCap: z.number().int().positive(),
+})
+export type PremiumSummary = z.infer<typeof PremiumSummarySchema>
+
 export const CreditSummarySchema = z.object({
   balance: z.number().int().nonnegative(),
   subscriptionBalance: z.number().int().nonnegative(),
@@ -97,6 +107,7 @@ export const CreditSummarySchema = z.object({
   }),
   pricing: CreditSubscriptionPricingSchema,
   subscription: CreditSubscriptionStateSchema,
+  premium: PremiumSummarySchema,
 })
 export type CreditSummary = z.infer<typeof CreditSummarySchema>
 
@@ -109,9 +120,14 @@ export type CreditSummary = z.infer<typeof CreditSummarySchema>
  */
 export const ReadableCreditSummarySchema = CreditSummarySchema.extend({
   freeGrant: ReadableFreeCreditGrantSchema,
+  // A server older than Premium sends no `premium`; that reads as not Premium.
+  premium: PremiumSummarySchema.optional().transform((premium) => premium ?? null),
 })
+export type ReadableCreditSummary = z.infer<typeof ReadableCreditSummarySchema>
 
 const CreditContracts = {
+  FREE_PACKAGE_SIZE,
+  PremiumSummarySchema,
   ActionPriceSchema,
   CreditSubscriptionPricingSchema,
   CreditSubscriptionStateSchema,

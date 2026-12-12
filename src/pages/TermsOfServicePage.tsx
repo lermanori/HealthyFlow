@@ -37,11 +37,11 @@ const sections = [
     ],
   },
   {
-    title: 'Free v1 and AI allowances',
+    title: 'Free use, Premium and AI allowances',
     body: [
-      'HealthyFlow v1 is free. It has no purchases, paid subscriptions, or paid AI-action packs.',
+      'HealthyFlow is free to use within the allowances below. On iPhone you can subscribe to HealthyFlow Premium, an auto-renewing subscription bought through Apple. Premium removes the monthly limit on text AI actions, up to 100 a day. Payment is charged to your Apple ID, the subscription renews unless cancelled at least 24 hours before the period ends, and you manage or cancel it in your Apple ID settings. Refunds are handled by Apple.',
       'Eligible Guests receive 10 AI actions once. A claimed, verified account receives 15 AI actions each calendar month. Guest grants are subject to shared-network abuse limits. The app shows your available actions; the amount used depends on the AI request and model.',
-      'When your actions run out, you can continue planning and tracking manually. Founders Club lets you share feedback or request extra free actions. Any extra grant is discretionary and is not a purchase or a promise of future access.',
+      'When your actions run out, you can subscribe to Premium or continue planning and tracking manually. Founders Club lets you share feedback or request extra free actions. Any extra grant is discretionary and is not a purchase or a promise of future access.',
     ],
   },
   {

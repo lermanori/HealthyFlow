@@ -4,6 +4,11 @@ import { addDays, format, parseISO } from 'date-fns'
 import { ArrowRight, CalendarCheck, Check, Loader2, Mic, Settings, Square, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import AiConsentDialog from '../components/AiConsentDialog'
+import PaywallSheet from '../components/PaywallSheet'
+import { analytics } from '../lib/analytics'
+import type { PaywallTrigger } from '../lib/analytics/types'
+import { purchasesAvailable } from '../lib/purchases'
+import { paywallMoment, paywallSeenKey, type PaywallMoment } from '../utils/paywall'
 import { useDictatedText, useDictationLanguage } from '../hooks/useDictatedText'
 import { deviceCalendarService } from '../lib/deviceCalendar'
 import { isNativeIOS } from '../lib/native'
@@ -12,6 +17,7 @@ import {
   aiConsentService,
   aiService,
   calendarService,
+  creditsService,
   CALENDAR_INBOX_QUERY_KEY,
   DAY_SUMMARY_QUERY_KEY,
   taskService,
@@ -113,6 +119,9 @@ export default function SpeakPage() {
   const [consentError, setConsentError] = useState<string | null>(null)
   const [syncGaveUp, setSyncGaveUp] = useState(false)
   const request = useRef<AbortController | null>(null)
+  const [paywall, setPaywall] = useState<{ trigger: PaywallTrigger; moment: PaywallMoment | null } | null>(null)
+  const dictated = useRef(false)
+  const calendarReported = useRef(false)
   const { isListening, isPreparing, dictationError, dictationStatus, toggleDictation, clearTranscript } = useDictatedText({
     text: draft,
     setText: setDraft,
@@ -136,6 +145,41 @@ export default function SpeakPage() {
   const inCalendar = isNativeIOS && phase === 'done' && inbox.isSuccess && inbox.isFetchedAfterMount && waiting === 0
 
   useEffect(() => {
+    if (phase !== 'done' || calendarReported.current || !(inCalendar || syncGaveUp)) return
+    calendarReported.current = true
+    analytics.capture('capture_in_calendar', { item_count: saved.length, confirmed: inCalendar })
+  }, [phase, inCalendar, syncGaveUp, saved.length])
+
+  async function readSummary() {
+    return queryClient.fetchQuery({ queryKey: ['credits-summary'], queryFn: creditsService.getSummary, staleTime: 0 })
+  }
+
+  /** Offers Premium once the free package is 80% used. Only where Apple purchase exists. */
+  async function offerPremiumIfDue() {
+    if (!purchasesAvailable) return
+    try {
+      const moment = paywallMoment(await readSummary())
+      if (!moment) return
+      const key = paywallSeenKey(moment)
+      if (localStorage.getItem(key)) return
+      localStorage.setItem(key, '1')
+      setPaywall({ trigger: 'usage_80', moment })
+    } catch (error) {
+      console.error('Usage could not be read for the Premium offer:', error)
+    }
+  }
+
+  async function offerPremiumWhenOut() {
+    let moment: PaywallMoment | null = null
+    try {
+      moment = paywallMoment(await readSummary())
+    } catch (error) {
+      console.error('Usage could not be read for the Premium offer:', error)
+    }
+    setPaywall({ trigger: 'exhausted', moment })
+  }
+
+  useEffect(() => {
     if (phase !== 'done') return
     const timer = setTimeout(() => setSyncGaveUp(true), SYNC_WAIT_MS)
     return () => clearTimeout(timer)
@@ -155,6 +199,7 @@ export default function SpeakPage() {
       )
       const found = rowsFrom(response.pendingActions)
       if (found.length === 0) {
+        analytics.capture('capture_empty')
         setNotice('I didn’t hear anything to put in your calendar.')
         setPhase('speak')
         return
@@ -165,12 +210,18 @@ export default function SpeakPage() {
         setPhase('speak')
         return
       }
+      analytics.capture('capture_reviewed', { item_count: ready.length })
       setCalendarReady(connected)
       setRows(ready)
       setEditing(null)
       setPhase('review')
     } catch (error) {
-      if (!controller.signal.aborted) setNotice(errorText(error, 'That didn’t work. Your words are still here.'))
+      if (!controller.signal.aborted) {
+        const code = (error as { response?: { data?: { code?: unknown } } })?.response?.data?.code
+        analytics.capture('capture_failed', { code: typeof code === 'string' ? code : 'unknown' })
+        setNotice(errorText(error, 'That didn’t work. Your words are still here.'))
+        if (code === 'insufficient_credits' && purchasesAvailable) void offerPremiumWhenOut()
+      }
       setPhase('speak')
     }
   }
@@ -178,6 +229,7 @@ export default function SpeakPage() {
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (!draft.trim() || isListening || isPreparing || phase !== 'speak') return
+    analytics.capture('capture_submitted', { source: dictated.current ? 'dictation' : 'typed' })
     setPhase('thinking')
     setNotice(null)
     try {
@@ -257,10 +309,17 @@ export default function SpeakPage() {
     void queryClient.invalidateQueries({ queryKey: DAY_SUMMARY_QUERY_KEY })
     await queryClient.invalidateQueries({ queryKey: CALENDAR_INBOX_QUERY_KEY })
     setSyncGaveUp(false)
-    setPhase(next.every((row) => row.savedId) ? 'done' : 'review')
+    const allSaved = next.every((row) => row.savedId)
+    if (allSaved) {
+      calendarReported.current = false
+      analytics.capture('capture_added', { item_count: next.length })
+      void offerPremiumIfDue()
+    }
+    setPhase(allSaved ? 'done' : 'review')
   }
 
   function startOver() {
+    dictated.current = false
     clearTranscript()
     setDraft('')
     setRows([])
@@ -322,7 +381,7 @@ export default function SpeakPage() {
             ) : (
               <button
                 type="button"
-                onClick={toggleDictation}
+                onClick={() => { dictated.current = true; void toggleDictation() }}
                 disabled={isPreparing}
                 aria-label={isPreparing ? 'Getting ready' : isListening ? 'Stop' : 'Speak'}
                 aria-pressed={isListening}
@@ -427,6 +486,7 @@ export default function SpeakPage() {
         </div>
       )}
 
+      {paywall && <PaywallSheet trigger={paywall.trigger} moment={paywall.moment} onClose={() => setPaywall(null)} />}
       {consent && (
         <AiConsentDialog
           disclosure={consent}

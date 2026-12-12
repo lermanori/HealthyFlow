@@ -148,11 +148,31 @@ export type AnalyticsEvents = {
     trigger: 'blocked' | 'nudge'
   }
 
+  // Speak funnel: said → reviewed → added → confirmed in the calendar.
+  // Counts only, never the words (ADR-0028 metrics).
+  capture_submitted: { source: 'dictation' | 'typed' }
+  capture_reviewed: { item_count: number }
+  capture_empty: void
+  capture_failed: { code: string }
+  capture_added: { item_count: number }
+  capture_in_calendar: { item_count: number; confirmed: boolean }
+
+  // Paywall and purchase. `trigger` separates the 80% nudge from the hard stop.
+  paywall_viewed: { trigger: PaywallTrigger; used: number | null; size: number | null }
+  paywall_dismissed: { trigger: PaywallTrigger }
+  purchase_started: { trigger: PaywallTrigger; product_id: string }
+  purchase_completed: { trigger: PaywallTrigger; product_id: string; premium_active: boolean }
+  purchase_cancelled: { trigger: PaywallTrigger; product_id: string }
+  purchase_failed: { trigger: PaywallTrigger; product_id: string | null; stage: 'offerings' | 'purchase' | 'refresh' }
+  purchase_restored: { premium_active: boolean }
+
   // Free-v1 AI actions and founder contact
   credits_exhausted: void
   founders_club_opened: { kind: 'feedback' | 'more_actions' }
   founders_club_request_sent: { kind: 'feedback' | 'more_actions' }
 }
+
+export type PaywallTrigger = 'usage_80' | 'exhausted' | 'settings'
 
 export type AnalyticsEventName = keyof AnalyticsEvents
 
@@ -167,6 +187,7 @@ export type UserProperties = {
   onboarding_status?: 'active' | 'completed' | 'skipped'
   first_run_path?: 'talk' | 'today'
   subscription_active?: boolean
+  premium_active?: boolean
   credit_balance_bucket?: 'none' | 'low' | 'ok'
   signup_credit_cohort?: 'founding' | 'standard'
   onboarding_credit_grant?: number

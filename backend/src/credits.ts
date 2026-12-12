@@ -12,9 +12,11 @@ import {
 import {
   ActionPriceSchema,
   CreditSummarySchema,
+  FREE_PACKAGE_SIZE,
   type FreeCreditGrant,
 } from './credit-contracts'
 import { AiConsent } from './ai-consent'
+import { Premium } from './premium'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // COST LEDGER — internal accounting only. Never prices anything a user sees.
@@ -56,7 +58,7 @@ export const TOP_UP_CREDITS = 300
 export const FOUNDING_MEMBER_LIMIT = 100
 
 /** Refilled to a free account on its first action of a calendar month. */
-export const MONTHLY_FREE_CREDITS = 15
+export const MONTHLY_FREE_CREDITS = FREE_PACKAGE_SIZE.monthly
 
 /**
  * When proving your address became a condition of the monthly grant (ADR-0026).
@@ -69,7 +71,7 @@ export const MONTHLY_FREE_CREDITS = 15
 export const VERIFICATION_REQUIRED_FROM = new Date('2026-09-15T00:00:00.000Z')
 
 /** Granted to a Guest once, on their first AI action (ADR-0018). */
-export const GUEST_INITIAL_CREDITS = 10
+export const GUEST_INITIAL_CREDITS = FREE_PACKAGE_SIZE.guest_initial
 
 // ─────────────────────────────────────────────────────────────────────────────
 // SUBSCRIPTION ENTITLEMENTS — what Cloud includes before the balance is touched.
@@ -794,6 +796,21 @@ export const Credits = {
       return { ok: false, code: 'account_daily_cap' }
     }
 
+    // Premium covers text up to a daily fair-use cap (ADR-0028). Past the cap, and
+    // for photo and premium-model actions, it falls through to the balance.
+    try {
+      const premium = await Premium.read(userId)
+      if (premium.active && actionClass === 'text') {
+        const textToday = await db.countUserActionsSince(userId, dayStart, 'text')
+        if (textToday < SUB_TEXT_DAILY_CAP) {
+          return { ok: true, actionClass, credits, charged: 0, coveredBy: 'entitlement' }
+        }
+      }
+    } catch (error) {
+      console.error('Premium read is unavailable:', error)
+      return { ok: false, code: 'billing_unavailable' }
+    }
+
     let accountState: Awaited<ReturnType<typeof this.applyFreeGrant>>
     try {
       accountState = await this.applyFreeGrant(userId)
@@ -849,7 +866,7 @@ export const Credits = {
       // stand rather than inventing a refusal from a failed read.
       .catch(() => 'eligible' as const)
 
-    const [balance, buckets, subscription, pricing, monthLogs, rawFreeGrant, eligibility] = await Promise.all([
+    const [balance, buckets, subscription, pricing, monthLogs, rawFreeGrant, eligibility, premium] = await Promise.all([
       db.getCreditBalance(userId),
       db.getCreditBuckets(userId),
       db.getUserCreditSubscription(userId),
@@ -857,6 +874,7 @@ export const Credits = {
       db.getUsageLogsSince(rangeStarts().thisMonth),
       freeGrantPromise,
       eligibilityPromise,
+      Premium.read(userId),
     ])
 
     // The RPC does not know about verification, so the rule is applied here —
@@ -898,6 +916,7 @@ export const Credits = {
       },
       pricing: effectivePricing,
       subscription: subscriptionToClient(subscription),
+      premium: { ...premium, textDailyCap: SUB_TEXT_DAILY_CAP },
     })
   },
 

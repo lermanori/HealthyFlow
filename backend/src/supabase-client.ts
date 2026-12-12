@@ -1585,6 +1585,30 @@ export const db = {
     return data
   },
 
+  async getPremiumEntitlement(userId: string): Promise<{ expires_at: string | null } | null> {
+    const { data, error } = await supabase
+      .from('premium_entitlements')
+      .select('expires_at')
+      .eq('user_id', userId)
+      .maybeSingle()
+    if (error) throw error
+    return data
+  },
+
+  async upsertPremiumEntitlement(row: { user_id: string; expires_at: string | null; product_id: string | null }) {
+    const { error } = await supabase
+      .from('premium_entitlements')
+      .upsert({ ...row, updated_at: new Date().toISOString() }, { onConflict: 'user_id' })
+    if (error) throw error
+  },
+
+  async recordRevenueCatEvent(row: { event_id: string; type: string; user_ids: string[] }) {
+    const { error } = await supabase
+      .from('revenuecat_events')
+      .upsert(row, { onConflict: 'event_id', ignoreDuplicates: true })
+    if (error) throw error
+  },
+
   async getUserCreditSubscription(userId: string) {
     const { data, error } = await supabase
       .from('user_credit_subscriptions')

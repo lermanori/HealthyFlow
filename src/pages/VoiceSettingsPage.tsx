@@ -1,15 +1,21 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarDays, ChevronLeft, ChevronRight, Mic, ShieldCheck } from 'lucide-react'
+import { CalendarDays, ChevronLeft, ChevronRight, Mic, ShieldCheck, Sparkles } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { DICTATION_LANGUAGES, useDictationLanguage } from '../hooks/useDictatedText'
 import { deviceCalendarService } from '../lib/deviceCalendar'
 import { isNativeIOS } from '../lib/native'
+import PaywallSheet from '../components/PaywallSheet'
+import { useCredits } from '../hooks/useCredits'
+import { purchasesAvailable } from '../lib/purchases'
 import { CALENDAR_INBOX_QUERY_KEY, DAY_SUMMARY_QUERY_KEY } from '../services/api'
 
 export default function VoiceSettingsPage() {
   const [language, chooseLanguage] = useDictationLanguage()
   const queryClient = useQueryClient()
+  const credits = useCredits()
+  const [paywallOpen, setPaywallOpen] = useState(false)
+  const premium = credits.summary?.premium ?? null
   const authorization = useQuery({
     queryKey: ['device-calendar-authorization'],
     queryFn: deviceCalendarService.authorization,
@@ -97,6 +103,27 @@ export default function VoiceSettingsPage() {
           {DICTATION_LANGUAGES.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
         </select>
       </label>
+
+      {purchasesAvailable && (
+        <section className="flex items-center gap-3 rounded-2xl border border-line bg-card p-4" aria-labelledby="premium-heading">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent">
+            <Sparkles className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2 id="premium-heading" className="font-semibold text-ink">Premium</h2>
+            <p className="text-sm text-ink-muted" role="status">
+              {credits.isLoading ? 'Checking…'
+                : !credits.summary ? 'Couldn’t check Premium right now.'
+                : premium?.active ? `Active${premium.expiresAt ? ` · renews or ends ${new Date(premium.expiresAt).toLocaleDateString()}` : ''}`
+                : credits.balance !== null ? `${credits.balance} free left` : 'Free'}
+            </p>
+          </div>
+          {!premium?.active && !credits.isLoading && (
+            <button type="button" onClick={() => setPaywallOpen(true)} className="btn-secondary min-h-11 px-3">See Premium</button>
+          )}
+        </section>
+      )}
+      {paywallOpen && <PaywallSheet trigger="settings" moment={null} onClose={() => setPaywallOpen(false)} />}
 
       <div className="space-y-1 border-t border-line pt-2">
         <Link to="/settings/account-billing" state={{ fromVoiceSettings: true }} className="flex min-h-11 items-center justify-between px-1 text-sm font-medium text-ink">

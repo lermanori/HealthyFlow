@@ -135,6 +135,7 @@ export async function buildAccountExport(userId: string): Promise<AccountExportV
     paginatedUserRows('ai_data_sharing_consents', userId),
     paginatedUserRows('user_credits', userId),
     paginatedUserRows('user_credit_subscriptions', userId),
+    paginatedUserRows('premium_entitlements', userId),
     paginatedUserRows('ai_usage_log', userId),
     paginatedUserRows('contact_messages', userId, 'id, user_id, kind, message, reply_to, status, created_at, handled_at'),
     paginatedUserRows('api_tokens', userId, 'id, user_id, name, scopes, audience, created_at, last_used_at, revoked_at'),

@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useEffect, ReactNode } from 'react
 import { useQueryClient } from '@tanstack/react-query'
 import { accountService, authService } from '../services/api'
 import { analytics } from '../lib/analytics'
+import { connectPurchases } from '../lib/purchases'
 import {
   clearSessionToken,
   endedTheSession,
@@ -125,6 +126,9 @@ function identifyUser(userData: User) {
     is_guest: isGuestSession(userData),
   })
   if (!isDemoEmail(userData.email)) {
+    void connectPurchases(userData.id).catch((error) => {
+      console.error('[purchases] could not connect the signed-in user:', error)
+    })
     void syncNativePushToken().catch((error) => {
       console.error('[push] could not attach native device to signed-in user:', error)
     })

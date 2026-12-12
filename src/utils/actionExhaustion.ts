@@ -7,7 +7,7 @@ export type ActionExhaustionView =
   | { kind: 'email_unverified'; title: string; detail: string }
   | { kind: 'unavailable'; title: string; detail: string }
 
-export function actionExhaustionView(summary: CreditSummary): ActionExhaustionView | null {
+export function actionExhaustionView(summary: Omit<CreditSummary, 'premium'>): ActionExhaustionView | null {
   if (summary.freeGrant.state === 'unavailable') {
     return {
       kind: 'unavailable',
