@@ -1,3 +1,9 @@
+### 2026-12-12 12:35 — `feat/voice-calendar`
+
+Pins the RevenueCat Swift packages Xcode resolved for 1.3.0 (2), which was archived and uploaded to TestFlight.
+
+---
+
 ### 2026-12-12 12:30 — `feat/voice-calendar`
 
 HealthyFlow can now sell Premium through Apple, read through RevenueCat (ADR-0028, superseding ADR-0019's no-purchase rule). The server stores Premium in its own `premium_entitlements` table and only trusts RevenueCat's own answer: the webhook says who changed, the server re-reads them, and the app asks for a refresh after a purchase or restore. Premium covers text actions up to 100 a day; a failed read refuses with `billing_unavailable`. On iPhone a paywall offers Premium once 80% of the free package is used (12 of 15, Guest 8 of 10), once a month, and when actions run out; Settings shows Premium status. New PostHog events follow the Speak funnel and the purchase funnel. Terms and Privacy name Premium, Apple and RevenueCat. The migration is applied and the server is deployed. Purchases stay off until Ori sets the RevenueCat keys and products (`VITE_REVENUECAT_IOS_KEY`, `REVENUECAT_SECRET_KEY`, `REVENUECAT_WEBHOOK_AUTH`). Backend 1040 tests pass (two flaky meal tests failed once, then passed); app unit 507 pass; build passes. iOS is 1.3.0 (2).

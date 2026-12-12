@@ -1,5 +1,5 @@
 {
-  "originHash" : "a6fafadc982123c80a779d162f9ef99c5de5d867dfdc27fa1c3e499b03aa5e12",
+  "originHash" : "20b238513655cf3963ff4b083088e17bf2fbf72c8dc2a6f9bcaea77b259f94ef",
   "pins" : [
     {
       "identity" : "capacitor-swift-pm",
@@ -15,8 +15,26 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/ionic-team/ion-ios-filesystem.git",
       "state" : {
-        "revision" : "0d81e26e828ff9582807e2339112cedf2e0fab85",
-        "version" : "1.1.2"
+        "revision" : "56bd6f9e77cb4f2269c03f2d92a9fe58fe168a1c",
+        "version" : "1.1.4"
+      }
+    },
+    {
+      "identity" : "purchases-hybrid-common",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/RevenueCat/purchases-hybrid-common.git",
+      "state" : {
+        "revision" : "b10d0f7d875f457cc52cde2814c7e92a16e30167",
+        "version" : "21.7.0"
+      }
+    },
+    {
+      "identity" : "purchases-ios-spm",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/RevenueCat/purchases-ios-spm",
+      "state" : {
+        "revision" : "66ea5896c43ba7faf282eaf42a3ebd8216d3e96a",
+        "version" : "5.107.0"
       }
     }
   ],
