@@ -1,3 +1,9 @@
+### 2026-12-13 15:21 — `feat/capture-history`
+
+Add on the Speak screen now saves every reviewed task even when the iPhone calendar is refused; before, it returned before saving anything, so the tasks were lost. The done screen then says they are saved and links to Settings instead of claiming the calendar, and waiting tasks go in once access is granted. The review list and the dictated text stay on the device until saved or discarded, and a new History screen, one tap from Speak, lists the last 30 days of tasks with their calendar state and can send a missing one again. App unit 513 pass, backend 118 suites pass, build passes; not yet tried on an iPhone.
+
+---
+
 ### 2026-12-12 12:35 — `feat/voice-calendar`
 
 Pins the RevenueCat Swift packages Xcode resolved for 1.3.0 (2), which was archived and uploaded to TestFlight.

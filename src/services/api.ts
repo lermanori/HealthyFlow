@@ -72,6 +72,7 @@ import {
   readSessionToken,
 } from '../lib/session'
 import { asClientShape, localHealthServices, localServices, onDevice } from '../lib/local/services'
+import { captureHistory, type CalendarState } from '../lib/captureHistory'
 import {
   createCalendarEventReader,
   createWebGoogleCalendarMutation,
@@ -571,6 +572,9 @@ export const signupService = {
 // device when one is signed in. `onDevice` picks the branch; both sides return
 // the same shape, so no page above this line knows which answered.
 export const CALENDAR_INBOX_QUERY_KEY = ['calendar-inbox'] as const
+// Under the inbox key, so every inbox refresh (a save, a calendar sync) refreshes the history too.
+export const CAPTURE_HISTORY_QUERY_KEY = [...CALENDAR_INBOX_QUERY_KEY, 'history'] as const
+export type CaptureHistoryEntry = Task & { calendarState: CalendarState }
 
 export const taskService = {
   getCalendarInbox: onDevice(
@@ -580,6 +584,14 @@ export const taskService = {
       return data.filter((task) => task.type === 'task' && !task.completed && (
         task.calendarRequested ? !task.syncedToGoogle : !task.startTime
       ))
+    },
+  ),
+
+  getCaptureHistory: onDevice(
+    async (userId): Promise<CaptureHistoryEntry[]> => await localServices.getCaptureHistory(userId) as CaptureHistoryEntry[],
+    async (): Promise<CaptureHistoryEntry[]> => {
+      const { data } = await api.get<Task[]>('/tasks')
+      return captureHistory(data, (task) => Boolean(task.syncedToGoogle), new Date())
     },
   ),
 

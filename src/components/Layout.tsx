@@ -467,8 +467,8 @@ export default function Layout({
     </AnimatePresence>
   ), document.body)
 
-  // The one-screen flow has no app chrome: speak, review, done, and its settings.
-  if (['/capture', '/settings'].includes(location.pathname)) {
+  // The one-screen flow has no app chrome: speak, review, done, its history and settings.
+  if (['/capture', '/history', '/settings'].includes(location.pathname)) {
     return (
       <main
         ref={contentRef}

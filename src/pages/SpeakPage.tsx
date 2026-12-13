@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { addDays, format, parseISO } from 'date-fns'
-import { ArrowRight, CalendarCheck, Check, Loader2, Mic, Settings, Square, X } from 'lucide-react'
+import { format } from 'date-fns'
+import { ArrowRight, CalendarCheck, Check, History as HistoryIcon, Loader2, Mic, Settings, Square, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { useAuth } from '../context/AuthContext'
 import AiConsentDialog from '../components/AiConsentDialog'
 import PaywallSheet from '../components/PaywallSheet'
 import { analytics } from '../lib/analytics'
@@ -12,7 +13,18 @@ import { paywallMoment, paywallSeenKey, type PaywallMoment } from '../utils/payw
 import { useDictatedText, useDictationLanguage } from '../hooks/useDictatedText'
 import { deviceCalendarService } from '../lib/deviceCalendar'
 import { isNativeIOS } from '../lib/native'
-import { clockMinutes, nextFreeSlot, slotSearchDates, SLOT_MINUTES, type BusyTime } from '../lib/speak'
+import {
+  clockMinutes,
+  loadSpeakReview,
+  nextFreeSlot,
+  saveReviewedTasks,
+  slotSearchDates,
+  SLOT_MINUTES,
+  storeSpeakReview,
+  whenLabel,
+  type BusyTime,
+  type SpeakRow,
+} from '../lib/speak'
 import {
   aiConsentService,
   aiService,
@@ -28,17 +40,7 @@ import {
 const MODEL = 'gpt-5.4-mini'
 const SYNC_WAIT_MS = 10_000
 
-type Row = {
-  id: string
-  title: string
-  date: string
-  time: string
-  category: Task['category']
-  duration?: number
-  suggested: boolean
-  savedId?: string
-  error?: string
-}
+type Row = SpeakRow
 
 type Phase = 'speak' | 'thinking' | 'review' | 'saving' | 'done'
 
@@ -96,17 +98,11 @@ async function withSuggestions(rows: Row[]): Promise<Row[]> {
   })
 }
 
-function whenLabel(row: Pick<Row, 'date' | 'time'>) {
-  if (!row.date) return 'Pick a day'
-  const now = new Date()
-  const day = row.date === format(now, 'yyyy-MM-dd') ? 'Today'
-    : row.date === format(addDays(now, 1), 'yyyy-MM-dd') ? 'Tomorrow'
-    : format(parseISO(row.date), 'EEE, MMM d')
-  return `${day} · ${row.time || 'All day'}`
-}
-
 export default function SpeakPage() {
   const queryClient = useQueryClient()
+  const { user } = useAuth()
+  const owner = user?.id ?? null
+  const [restoredFor, setRestoredFor] = useState<string | null>(null)
   const [language] = useDictationLanguage()
   const [phase, setPhase] = useState<Phase>('speak')
   const [draft, setDraft] = useState('')
@@ -131,11 +127,34 @@ export default function SpeakPage() {
 
   useEffect(() => () => request.current?.abort(), [])
 
+  // What was said and the unsaved list outlive this screen and a restart (#335).
+  useEffect(() => {
+    if (!owner || restoredFor === owner) return
+    setRestoredFor(owner)
+    const review = loadSpeakReview(localStorage, owner)
+    if (!review) return
+    setDraft(review.draft)
+    if (review.rows.some((row) => !row.savedId)) {
+      setRows(review.rows)
+      setPhase('review')
+    }
+  }, [owner, restoredFor])
+
+  useEffect(() => {
+    if (!owner || restoredFor !== owner) return
+    const kept = phase === 'review' || phase === 'saving' ? { draft, rows }
+      : phase !== 'done' && draft.trim() ? { draft, rows: [] }
+      : null
+    storeSpeakReview(localStorage, owner, kept)
+  }, [owner, restoredFor, phase, draft, rows])
+
+  // Known from the Add itself: on the iPhone, a refused calendar is not waited for.
+  const awaitingAccess = isNativeIOS && phase === 'done' && !calendarReady
   const inbox = useQuery({
     queryKey: CALENDAR_INBOX_QUERY_KEY,
     queryFn: taskService.getCalendarInbox,
     enabled: phase === 'done',
-    refetchInterval: syncGaveUp ? false : 800,
+    refetchInterval: syncGaveUp || awaitingAccess ? false : 800,
   })
   const saved = rows.filter((row) => row.savedId)
   const waiting = inbox.data
@@ -283,35 +302,32 @@ export default function SpeakPage() {
     }
   }
 
+  /** Saves the list even when the calendar says no: the tasks then wait for it in HealthyFlow (#335). */
   async function addToCalendar() {
-    if (isNativeIOS && !await connectCalendar()) return
     setEditing(null)
     setPhase('saving')
-    const next = [...rows]
-    for (const [index, row] of next.entries()) {
-      if (row.savedId) continue
-      try {
-        const task = await taskService.addTask({
-          title: row.title.trim(),
-          type: 'task',
-          category: row.category,
-          duration: row.duration,
-          startTime: row.time || null,
-          scheduledDate: row.date,
-          calendarRequested: true,
-        }, 'ai_parse')
-        next[index] = { ...row, savedId: task.id, error: undefined }
-      } catch (error) {
-        next[index] = { ...row, error: errorText(error, 'Not saved. Try again.') }
-      }
-    }
+    const { rows: next, calendarConnected } = await saveReviewedTasks(rows, {
+      connectCalendar: async () => !isNativeIOS || await connectCalendar(),
+      save: async (row) => (await taskService.addTask({
+        title: row.title.trim(),
+        type: 'task',
+        category: row.category,
+        duration: row.duration,
+        startTime: row.time || null,
+        scheduledDate: row.date,
+        calendarRequested: true,
+      }, 'ai_parse')).id,
+      failed: (error) => errorText(error, 'Not saved. Try again.'),
+    })
     setRows(next)
+    setCalendarReady(calendarConnected)
     void queryClient.invalidateQueries({ queryKey: DAY_SUMMARY_QUERY_KEY })
     await queryClient.invalidateQueries({ queryKey: CALENDAR_INBOX_QUERY_KEY })
     setSyncGaveUp(false)
     const allSaved = next.every((row) => row.savedId)
     if (allSaved) {
       calendarReported.current = false
+      setNotice(null)
       analytics.capture('capture_added', { item_count: next.length })
       void offerPremiumIfDue()
     }
@@ -345,9 +361,14 @@ export default function SpeakPage() {
     <section className="mx-auto flex h-full w-full max-w-lg flex-col px-5" aria-label="Speak">
       <header className="flex h-14 flex-none items-center justify-between">
         <span className="text-base font-semibold tracking-tight text-ink">HealthyFlow</span>
-        <Link to="/settings" aria-label="Settings" className="-mr-2 flex h-11 w-11 items-center justify-center rounded-full text-ink-muted hover:text-ink">
-          <Settings className="h-5 w-5" aria-hidden="true" />
-        </Link>
+        <div className="-mr-2 flex items-center">
+          <Link to="/history" aria-label="History" className="flex h-11 w-11 items-center justify-center rounded-full text-ink-muted hover:text-ink">
+            <HistoryIcon className="h-5 w-5" aria-hidden="true" />
+          </Link>
+          <Link to="/settings" aria-label="Settings" className="flex h-11 w-11 items-center justify-center rounded-full text-ink-muted hover:text-ink">
+            <Settings className="h-5 w-5" aria-hidden="true" />
+          </Link>
+        </div>
       </header>
 
       {notice && <p role="alert" className="mb-2 flex-none rounded-2xl border border-line bg-card px-4 py-3 text-sm text-ink">{notice}</p>}
@@ -464,13 +485,19 @@ export default function SpeakPage() {
           <div className="flex-none pt-6" role="status">
             <span className={`grid h-14 w-14 place-items-center rounded-full ${inCalendar ? 'bg-state-success/15 text-state-success' : 'bg-sunken text-ink-muted'}`}>
               {inCalendar ? <Check className="h-7 w-7" aria-hidden="true" />
-                : syncGaveUp ? <CalendarCheck className="h-7 w-7" aria-hidden="true" />
+                : syncGaveUp || awaitingAccess ? <CalendarCheck className="h-7 w-7" aria-hidden="true" />
                 : <Loader2 className="h-7 w-7 animate-spin" aria-hidden="true" />}
             </span>
             <h1 className="mt-4 text-[2rem] font-semibold leading-tight tracking-tight text-ink">
-              {inCalendar ? `${saved.length} in your calendar.` : syncGaveUp ? `${saved.length} saved.` : 'Adding to your calendar…'}
+              {inCalendar ? `${saved.length} in your calendar.` : syncGaveUp || awaitingAccess ? `${saved.length} saved.` : 'Adding to your calendar…'}
             </h1>
-            {!inCalendar && syncGaveUp && <p className="mt-2 text-sm text-ink-muted">They’re safe in HealthyFlow, but I couldn’t confirm all of them reached your calendar yet.</p>}
+            {!inCalendar && awaitingAccess && (
+              <p className="mt-2 text-sm text-ink-muted">
+                They’re safe in HealthyFlow and go to your calendar once it’s connected.{' '}
+                <Link to="/settings" className="font-semibold text-accent underline underline-offset-2">Connect your calendar</Link>
+              </p>
+            )}
+            {!inCalendar && !awaitingAccess && syncGaveUp && <p className="mt-2 text-sm text-ink-muted">They’re safe in HealthyFlow, but I couldn’t confirm all of them reached your calendar yet.</p>}
           </div>
           <ul className="mt-6 min-h-0 flex-1 divide-y divide-line overflow-y-auto">
             {saved.map((row) => (

@@ -32,6 +32,7 @@ import LoadingSpinner from './components/LoadingSpinner'
 import { useSettings } from './hooks/useSettings'
 import { useCloudSync } from './hooks/useCloudSync'
 import CalendarInboxPage from './pages/CalendarInboxPage'
+import CaptureHistoryPage from './pages/CaptureHistoryPage'
 import { useDeviceCalendarSync } from './hooks/useDeviceCalendarSync'
 import {
   MODULE_PRESENTATIONS,
@@ -182,6 +183,7 @@ function App() {
           />
           <Route path="/capture" element={<SpeakPage />} />
           <Route path="/inbox" element={<CalendarInboxPage />} />
+          <Route path="/history" element={<CaptureHistoryPage />} />
           <Route path="/calendar" element={<TodayPage calendarOnly />} />
           <Route path="/today" element={<HomeGate />} />
           <Route path="/day-setup" element={<DaySetup />} />

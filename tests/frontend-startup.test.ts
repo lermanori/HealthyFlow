@@ -367,6 +367,17 @@ test('the app starts in a Vite development browser without server-only module er
     await list.getByRole('button', { name: /^Send invoice/ }).click()
     await page.getByLabel('Date', { exact: true }).fill(scheduledDate)
     await shot('review')
+    // #335: leaving the screen mid-review used to drop the whole list.
+    await page.getByRole('link', { name: 'Settings', exact: true }).click()
+    await page.waitForURL('**/app/settings')
+    await page.getByRole('link', { name: 'Back', exact: true }).click()
+    await page.waitForURL('**/app/capture')
+    await list.getByText('Tomorrow · 10:00').waitFor({ timeout: 5_000 })
+    assert.equal(
+      await page.getByRole('button', { name: 'Add 2 to calendar' }).isDisabled(),
+      false,
+      'the edited list came back after leaving the screen',
+    )
     const storedTitles = () => page.evaluate(async (modulePath) => {
       const store = await import(modulePath)
       const database = await store.loadLocalDatabase('browser-login-account')
@@ -386,6 +397,16 @@ test('the app starts in a Vite development browser without server-only module er
     await shot('done')
     await page.getByRole('button', { name: 'Speak again' }).click()
     assert.equal(await dictation.inputValue(), '')
+    // #336: what was dictated stays findable, with its calendar state.
+    await page.getByRole('link', { name: 'History', exact: true }).click()
+    await page.waitForURL('**/app/history')
+    const history = page.getByRole('list', { name: 'History' })
+    await history.getByText('Call Danny').waitFor({ timeout: 5_000 })
+    await history.getByText('Send invoice').waitFor()
+    assert.equal(await history.getByText('Waiting for calendar').count(), 2, 'no calendar is linked in this browser')
+    await shot('history')
+    await page.getByRole('link', { name: 'Back', exact: true }).click()
+    await page.waitForURL('**/app/capture')
     await page.getByRole('link', { name: 'Settings', exact: true }).click()
     await page.getByRole('link', { name: 'Full Workspace' }).click()
     await page.waitForURL('**/app/today')

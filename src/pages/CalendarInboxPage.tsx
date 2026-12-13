@@ -11,13 +11,13 @@ import {
 } from '../services/api'
 import { localDateKey } from '../utils/reminderCandidates'
 
-type ScheduleSelection = { date: string; time: string }
+export type ScheduleSelection = { date: string; time: string }
 
 function awaitsCalendar(task: Task) {
   return Boolean(task.calendarRequested && task.scheduledDate)
 }
 
-function ScheduleSheet({ task, pending, failed, onClose, onSave }: {
+export function ScheduleSheet({ task, pending, failed, onClose, onSave }: {
   task: Task
   pending: boolean
   failed: boolean

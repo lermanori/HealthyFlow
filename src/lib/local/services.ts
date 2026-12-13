@@ -80,6 +80,7 @@ import {
 } from './health'
 import { createLocalGoal, listLocalGoals, updateLocalGoal } from './goals'
 import { localDayFromExport } from './adopt'
+import { captureHistory } from '../captureHistory'
 
 const { CapabilityItemSchema } = TaskContracts
 const { SessionUserSchema } = AuthContracts
@@ -514,6 +515,15 @@ export function onDevice<A extends unknown[], R>(
   }
 }
 
+/** The tasks whose current version the iPhone calendar holds. */
+function inDeviceCalendar(database: LocalDatabase, tasks: LocalTaskRow[]) {
+  return new Set(database.deviceCalendarLinks.filter((link) =>
+    link.status === 'synced' && tasks.some((row) =>
+      row.id === link.itemId && (row.updated_at ?? row.created_at) === link.itemUpdatedAt
+    )
+  ).map((link) => link.itemId))
+}
+
 /**
  * A stored row as the REST routes return it.
  *
@@ -669,12 +679,15 @@ export const localServices = {
     const tasks = database.tasks.filter((row) => (
       row.type === 'task' && !row.completed && !row.deleted_at && (!row.start_time || row.calendar_requested)
     ))
-    const synced = new Set(database.deviceCalendarLinks.filter((link) =>
-      link.status === 'synced' && tasks.some((row) =>
-        row.id === link.itemId && (row.updated_at ?? row.created_at) === link.itemUpdatedAt
-      )
-    ).map((link) => link.itemId))
+    const synced = inDeviceCalendar(database, tasks)
     return tasks.filter((row) => !row.calendar_requested || !synced.has(row.id)).map(rowToClient)
+  },
+
+  getCaptureHistory: async (userId: string, now = new Date()) => {
+    const database = await loadLocalDatabase(userId)
+    const tasks = database.tasks.filter((row) => !row.deleted_at)
+    const synced = inDeviceCalendar(database, tasks)
+    return captureHistory(tasks.map(rowToClient), (task) => synced.has(task.id), now)
   },
 
   getHabitHistory: (userId: string, to: string, days = 30) =>

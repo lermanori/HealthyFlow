@@ -1,8 +1,73 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { nextFreeSlot } from './speak'
+import { loadSpeakReview, nextFreeSlot, saveReviewedTasks, storeSpeakReview, type SpeakRow } from './speak'
 
 const now = new Date('2026-12-14T10:05:00')
+
+const row = (id: string, title: string): SpeakRow => ({
+  id, title, date: '2026-12-15', time: '10:00', category: 'work', suggested: false,
+})
+
+/** A Storage stand-in: the Speak screen only needs these three calls. */
+function memoryStorage() {
+  const values = new Map<string, string>()
+  return {
+    values,
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => { values.set(key, value) },
+    removeItem: (key: string) => { values.delete(key) },
+  }
+}
+
+// #335: a refused calendar used to return before anything was saved.
+test('every reviewed task is saved even when calendar access is refused', async () => {
+  const saved: string[] = []
+  const result = await saveReviewedTasks([row('a', 'Call Danny'), row('b', 'Send invoice')], {
+    connectCalendar: async () => false,
+    save: async (task) => { saved.push(task.title); return `task-${task.id}` },
+    failed: () => 'Not saved. Try again.',
+  })
+
+  assert.deepEqual(saved, ['Call Danny', 'Send invoice'])
+  assert.deepEqual(result.rows.map((task) => task.savedId), ['task-a', 'task-b'])
+  assert.equal(result.calendarConnected, false)
+})
+
+test('a saved task is not saved twice, and a failed one stays open with its error', async () => {
+  const saved: string[] = []
+  const result = await saveReviewedTasks([{ ...row('a', 'Call Danny'), savedId: 'task-a' }, row('b', 'Send invoice')], {
+    connectCalendar: async () => true,
+    save: async (task) => { saved.push(task.title); throw new Error('offline') },
+    failed: (error) => (error as Error).message,
+  })
+
+  assert.deepEqual(saved, ['Send invoice'])
+  assert.deepEqual(result.rows.map((task) => [task.savedId, task.error]), [['task-a', undefined], [undefined, 'offline']])
+  assert.equal(result.calendarConnected, true)
+})
+
+test('an unsaved review comes back after a restart, for the same account only', () => {
+  const storage = memoryStorage()
+  storeSpeakReview(storage, 'user-1', { draft: 'Call Danny tomorrow at ten', rows: [row('a', 'Call Danny')] })
+
+  assert.deepEqual(loadSpeakReview(storage, 'user-1'), {
+    draft: 'Call Danny tomorrow at ten',
+    rows: [row('a', 'Call Danny')],
+  })
+  assert.equal(loadSpeakReview(storage, 'user-2'), null)
+})
+
+test('a cleared or unreadable review is not restored', () => {
+  const storage = memoryStorage()
+  storeSpeakReview(storage, 'user-1', { draft: 'Call Danny', rows: [] })
+  storeSpeakReview(storage, 'user-1', null)
+  assert.equal(loadSpeakReview(storage, 'user-1'), null)
+
+  storeSpeakReview(storage, 'user-1', { draft: 'Call Danny', rows: [] })
+  const [key] = [...storage.values.keys()]
+  storage.setItem(key, '{"draft": 7')
+  assert.equal(loadSpeakReview(storage, 'user-1'), null)
+})
 
 test('a suggestion starts at the next half hour and skips busy time', () => {
   assert.deepEqual(
