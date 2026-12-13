@@ -8,7 +8,7 @@ import { analytics } from '../lib/analytics'
 import type { PaywallTrigger } from '../lib/analytics/types'
 import { buyPlan, loadPlans, purchasesAvailable, restorePurchases, type PremiumPlan } from '../lib/purchases'
 import { premiumService } from '../services/api'
-import type { PaywallMoment } from '../utils/paywall'
+import { paywallTerms, type PaywallMoment } from '../utils/paywall'
 
 type Props = {
   trigger: PaywallTrigger
@@ -131,11 +131,14 @@ export default function PaywallSheet({ trigger, moment, onClose }: Props) {
           <p className="mt-5 rounded-xl bg-sunken p-3 text-sm text-ink">Premium couldn’t be loaded from the App Store. Please try again later.</p>
         ) : (
           <>
-            <button ref={buyRef} type="button" disabled={busy !== null} onClick={() => void buy(plan)} className="btn-primary mt-6 min-h-14 w-full text-base font-semibold disabled:opacity-60">
+            {plan.trial && (
+              <p className="mt-5 text-base font-medium text-ink">Free for {plan.trial}, then {plan.price} / {PERIOD_LABEL[plan.period]}.</p>
+            )}
+            <button ref={buyRef} type="button" disabled={busy !== null} onClick={() => void buy(plan)} className={`btn-primary ${plan.trial ? 'mt-3' : 'mt-6'} min-h-14 w-full text-base font-semibold disabled:opacity-60`}>
               {busy === 'buy' ? 'Working…' : `Get Premium · ${plan.price} / ${PERIOD_LABEL[plan.period]}`}
             </button>
             <p className="mt-3 text-xs leading-5 text-ink-muted">
-              {plan.price} per {PERIOD_LABEL[plan.period]}, charged to your Apple ID. Renews automatically unless cancelled at least 24 hours before the period ends. Manage or cancel in your Apple ID settings.
+              {paywallTerms({ price: plan.price, period: PERIOD_LABEL[plan.period], trial: plan.trial })}
             </p>
           </>
         )}

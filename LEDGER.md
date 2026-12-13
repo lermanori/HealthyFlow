@@ -1,3 +1,9 @@
+### 2026-12-13 15:49 — `feat/capture-history`
+
+The Premium paywall now says "Free for 1 month, then $7.99 / month" above the button and in the terms, but only when Apple reports this Apple ID still eligible for the free trial; an unknown answer shows the regular price, as RevenueCat advises. Premium itself stays off in 1.4.0 (the build has no RevenueCat key), by Ori's decision to ship the lost-task fix without waiting for Apple's paid agreement. App unit 517 pass, build passes.
+
+---
+
 ### 2026-12-13 15:21 — `feat/capture-history`
 
 Bumps the iOS app and widget to 1.4.0 (1) for the lost-task fix and the History screen.

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { paywallMoment } from './paywall'
+import { freeTrialLength, paywallMoment, paywallTerms } from './paywall'
 
 const base = {
   balance: 0,
@@ -56,4 +56,31 @@ test('the 80% nudge is offered once per month, and once ever for a Guest', async
   const now = new Date('2026-12-12T10:00:00Z')
   assert.equal(paywallSeenKey({ used: 12, size: 15, kind: 'monthly' }, now), 'healthyflow-paywall-80:monthly:2026-12')
   assert.equal(paywallSeenKey({ used: 8, size: 10, kind: 'guest_initial' }, now), 'healthyflow-paywall-80:guest_initial')
+})
+
+// Apple's free month must be told before the purchase: its length and the price after it.
+const freeMonth = { price: 0, priceString: '$0.00', cycles: 1, period: 'P1M', periodUnit: 'MONTH', periodNumberOfUnits: 1 }
+
+test('an eligible buyer is told the free month and the price after it', () => {
+  assert.equal(
+    paywallTerms({ price: '$7.99', period: 'month', trial: freeTrialLength(freeMonth, true) }),
+    'Free for 1 month, then $7.99 per month, charged to your Apple ID. Renews automatically unless cancelled at least 24 hours before the trial or the period ends. Manage or cancel in your Apple ID settings.',
+  )
+})
+
+test('no free trial is promised to someone who already had one, or when the offer is not free', () => {
+  assert.equal(freeTrialLength(freeMonth, false), null)
+  assert.equal(freeTrialLength({ ...freeMonth, price: 0.99 }, true), null)
+  assert.equal(freeTrialLength(null, true), null)
+})
+
+test('a longer trial is counted in its own unit', () => {
+  assert.equal(freeTrialLength({ ...freeMonth, periodUnit: 'WEEK', periodNumberOfUnits: 2 }, true), '2 weeks')
+})
+
+test('without a trial the terms are the plain renewal', () => {
+  assert.equal(
+    paywallTerms({ price: '$7.99', period: 'month', trial: null }),
+    '$7.99 per month, charged to your Apple ID. Renews automatically unless cancelled at least 24 hours before the period ends. Manage or cancel in your Apple ID settings.',
+  )
 })
