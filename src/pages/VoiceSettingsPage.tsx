@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CalendarDays, ChevronLeft, ChevronRight, Mic, ShieldCheck, Sparkles } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { useAuth } from '../context/AuthContext'
+import { Link, useNavigate } from 'react-router-dom'
 import { DICTATION_LANGUAGES, useDictationLanguage } from '../hooks/useDictatedText'
 import { deviceCalendarService } from '../lib/deviceCalendar'
 import { isNativeIOS } from '../lib/native'
@@ -11,6 +12,8 @@ import { purchasesAvailable } from '../lib/purchases'
 import { CALENDAR_INBOX_QUERY_KEY, DAY_SUMMARY_QUERY_KEY } from '../services/api'
 
 export default function VoiceSettingsPage() {
+  const { user, isGuest, isDemoSession, logout } = useAuth()
+  const navigate = useNavigate()
   const [language, chooseLanguage] = useDictationLanguage()
   const queryClient = useQueryClient()
   const credits = useCredits()
@@ -56,6 +59,26 @@ export default function VoiceSettingsPage() {
         <ChevronLeft className="h-4 w-4" aria-hidden="true" /> Back
       </Link>
       <h1 id="voice-settings-heading" className="text-3xl font-semibold tracking-tight text-ink">Settings</h1>
+
+      <section aria-label="Current account" className="flex items-center gap-3 rounded-2xl border border-line bg-card p-4">
+        <div className="min-w-0 flex-1">
+          <h2 className="font-semibold text-ink">{isDemoSession ? 'Demo' : isGuest ? 'Guest' : 'Signed in as'}</h2>
+          {!isGuest && !isDemoSession && <p className="text-sm text-ink-muted [overflow-wrap:anywhere]">{user?.email}</p>}
+        </div>
+        {!isGuest && !isDemoSession && user?.email && (
+          <button
+            type="button"
+            className="btn-secondary min-h-11 shrink-0 px-3"
+            onClick={() => {
+              logout()
+              // Login renders in place. Resume dictation after authentication.
+              navigate('/capture', { replace: true })
+            }}
+          >
+            Sign out
+          </button>
+        )}
+      </section>
 
       <section className="space-y-3 rounded-2xl border border-line bg-card p-4" aria-labelledby="voice-calendar-heading">
         <div className="flex items-start gap-3">

@@ -1,3 +1,9 @@
+### 2026-12-21 16:09 — `fix/voice-account-session`
+
+Voice Settings shows the active email and signs out through AuthContext, returning to capture after authentication. Narrow Chromium tests passed for account changes, Guest and Demo with mocked APIs. Physical iPhone session and widget checks remain pending.
+
+---
+
 ### 2026-12-12 12:35 — `feat/voice-calendar`
 
 Pins the RevenueCat Swift packages Xcode resolved for 1.3.0 (2), which was archived and uploaded to TestFlight.
