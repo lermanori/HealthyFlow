@@ -74,7 +74,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
               <Toaster
                 position="top-right"
                 containerStyle={{
-                  top: 'calc(env(safe-area-inset-top) + 1rem)',
+                  top: 'var(--notification-top)',
                 }}
                 toastOptions={{
                   duration: 3000,

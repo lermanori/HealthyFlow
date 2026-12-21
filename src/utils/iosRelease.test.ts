@@ -101,6 +101,10 @@ describe('free-v1 iOS release configuration', () => {
   })
 
   it('keeps global alerts below the iOS status-bar safe area', () => {
-    assert.match(appEntry, /top:\s*'calc\(env\(safe-area-inset-top\) \+ 1rem\)'/)
+    const styles = readFileSync('src/index.css', 'utf8')
+    assert.match(appEntry, /top:\s*'var\(--notification-top\)'/)
+    assert.match(styles, /--notification-top: calc\(env\(safe-area-inset-top\) \+ 1rem\)/)
+    assert.match(styles, /--notification-top: var\(--mobile-header-height\)/)
+    assert.match(styles, /--mobile-header-height: calc\(var\(--mobile-header-content-height\) \+ env\(safe-area-inset-top\)\)/)
   })
 })

@@ -48,6 +48,7 @@
   --week-meal: 251 113 133;
   --week-workout: 251 191 36;
   --week-calendar: 56 189 248;
+  --notification-top: calc(env(safe-area-inset-top) + 1rem);
   --mobile-header-content-height: 4rem;
   --mobile-header-height: calc(var(--mobile-header-content-height) + env(safe-area-inset-top));
   --mobile-dock-content-height: 3.75rem;
@@ -357,6 +358,13 @@
 
 .holographic {
   background: rgb(var(--surface-input));
+}
+
+/* Keep the first row of navigation reachable even with a persistent toast. */
+@media (max-width: 768px) {
+  :root {
+    --notification-top: var(--mobile-header-height);
+  }
 }
 
 /* Fix for bottom navigation bar overlap */

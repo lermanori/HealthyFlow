@@ -21,6 +21,7 @@ test('the app starts in a Vite development browser without server-only module er
 
     browser = await chromium.launch()
     const page = await browser.newPage()
+    await page.clock.install()
     const spokenText = 'Tomorrow at ten, call Danny for half an hour.'
     await page.addInitScript({ content: `
       window.SpeechRecognition = class {
@@ -332,6 +333,15 @@ test('the app starts in a Vite development browser without server-only module er
     await page.getByRole('link', { name: 'Settings', exact: true }).click()
     await page.waitForURL('**/app/settings')
     assert.equal(await page.getByRole('combobox', { name: 'Dictation language' }).inputValue(), 'en-US')
+    // A hovered welcome notice can stay visible indefinitely. Back must still work.
+    const welcome = page.getByText('Welcome back! Your day is on this device.')
+    await welcome.waitFor({ state: 'visible', timeout: 2000 })
+    const back = page.getByRole('link', { name: 'Back', exact: true })
+    // The toast itself animates in from above. Measure its resting container.
+    const noticeArea = await page.locator('#_rht_toaster').boundingBox()
+    const backBox = await back.boundingBox()
+    assert.ok(noticeArea && backBox && noticeArea.y >= backBox.y + backBox.height,
+      'mobile notifications must leave the Back row clear')
     await shot('settings')
     await page.getByRole('link', { name: 'Back', exact: true }).click()
     await page.waitForURL('**/app/capture')
@@ -393,6 +403,8 @@ test('the app starts in a Vite development browser without server-only module er
       ['Send invoice', scheduledDate, null],
     ])
     assert.equal(await page.getByText(/in your calendar\./).count(), 0, 'a calendar write is not claimed without confirmation')
+    // Advance past the ten-second calendar confirmation window.
+    await page.clock.fastForward(11_000)
     await page.getByRole('heading', { name: '2 saved.' }).waitFor({ timeout: 15_000 })
     await shot('done')
     await page.getByRole('button', { name: 'Speak again' }).click()

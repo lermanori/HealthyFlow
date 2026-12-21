@@ -1,3 +1,9 @@
+### 2026-12-21 19:53 — `feat/healthyflow-1.5.0`
+
+Place notices below the mobile navigation row and retain safe-area positioning. A regression reproduced the overlap before the change. The real Back click and timed calendar check pass repeatedly in Chromium.
+
+---
+
 ### 2026-12-21 19:51 — `feat/healthyflow-1.5.0`
 
 Add synthetic development and held-out dictations with an offline scorer for actions and corrections. Four scorer tests pass. This baseline is a literal comparator and does not measure production AI or live speech.
