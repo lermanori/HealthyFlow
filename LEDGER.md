@@ -1,3 +1,15 @@
+### 2026-12-21 18:32 — `main`
+
+Merge capture history, calendar recovery and Voice account controls for internal TestFlight 1.4.0 (2). Hide the previous account email in the local day and Guest notices. Premium remains disabled.
+
+---
+
+### 2026-12-21 16:09 — `fix/voice-account-session`
+
+Voice Settings shows the active email and signs out through AuthContext, returning to capture after authentication. Narrow Chromium tests passed for account changes, Guest and Demo with mocked APIs. Physical iPhone session and widget checks remain pending.
+
+---
+
 ### 2026-12-13 15:49 — `feat/capture-history`
 
 The Premium paywall now says "Free for 1 month, then $7.99 / month" above the button and in the terms, but only when Apple reports this Apple ID still eligible for the free trial; an unknown answer shows the regular price, as RevenueCat advises. Premium itself stays off in 1.4.0 (the build has no RevenueCat key), by Ori's decision to ship the lost-task fix without waiting for Apple's paid agreement. App unit 517 pass, build passes.

@@ -407,8 +407,7 @@ export default function LoginPage() {
             <div className="mb-5 rounded-xl border border-brand/30 bg-brand/10 p-4 text-sm text-ink-soft">
               <p className="font-medium text-ink">This iPhone is holding a day</p>
               <p className="mt-1 text-ink-muted">
-                It belongs to {heldDay.email}. Sign in with that account to open it —
-                it is still here and nothing has been lost.
+                Sign in with the account that saved this day to open it.
               </p>
             </div>
           )}
@@ -417,7 +416,7 @@ export default function LoginPage() {
             <section className="mb-5">
               {guestConfirmNeeded && heldDay.kind === 'sign_in' && (
                 <p className="mb-2 rounded-lg border border-state-danger/30 bg-state-danger/10 p-3 text-sm text-ink-soft">
-                  {heldDay.email}&rsquo;s day stays on this iPhone, but a guest session
+                  The saved day stays on this iPhone, but a guest session
                   cannot open it. Tap again to start without an account anyway.
                 </p>
               )}

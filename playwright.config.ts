@@ -37,7 +37,7 @@ const HERMETIC = [
 // running all projects runs every test exactly once. If a spec appeared twice,
 // a default run would execute it twice and the totals would silently inflate.
 const SUBJECTS: Record<string, readonly string[]> = {
-  auth: ['auth', 'onboarding', 'demo-funnel'],
+  auth: ['auth', 'voice-account', 'onboarding', 'demo-funnel'],
   today: ['today-workspace', 'today-anytime-drag', 'today-date-navigation', 'day-summary', 'today-focus-block'],
   items: ['items-add', 'items-lifecycle', 'rollover'],
   habits: ['habits', 'habit-progress'],

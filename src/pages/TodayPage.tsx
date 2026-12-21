@@ -1659,7 +1659,7 @@ export default function TodayPage({ calendarOnly = false }: { calendarOnly?: boo
           <div className="mx-auto max-w-lg rounded-xl border border-brand/30 bg-brand/10 p-5 text-center">
             <h1 className="text-lg font-semibold text-ink">This iPhone is holding another account&rsquo;s day</h1>
             <p className="mt-2 text-sm text-ink-muted">
-              It belongs to {heldDay.email}. Signing in with that account opens it.
+              Sign in with the account that saved this day to open it.
               Nothing has been lost and nothing needs to be erased.
             </p>
             <Link to="/login" className="btn-primary mt-4 inline-flex min-h-11 items-center px-4 py-2 text-sm">
