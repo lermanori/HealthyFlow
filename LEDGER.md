@@ -1,5 +1,11 @@
 ### 2026-12-21 19:53 — `feat/healthyflow-1.5.0`
 
+Keep capture identity, row IDs and timezone through review and restart. Legacy drafts upgrade once and account changes remount the capture session. Speak and browser startup tests pass.
+
+---
+
+### 2026-12-21 19:53 — `feat/healthyflow-1.5.0`
+
 Place notices below the mobile navigation row and retain safe-area positioning. A regression reproduced the overlap before the change. The real Back click and timed calendar check pass repeatedly in Chromium.
 
 ---

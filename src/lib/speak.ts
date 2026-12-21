@@ -1,19 +1,10 @@
 import { addDays, format, parseISO } from 'date-fns'
 import { z } from 'zod'
-import type { Task } from '../services/api'
+import TaskContracts from '../../backend/src/task-contracts'
+import { localId } from './local/store'
 
 /** One task on the Speak review list. `savedId` is set once HealthyFlow holds it. */
-export type SpeakRow = {
-  id: string
-  title: string
-  date: string
-  time: string
-  category: Task['category']
-  duration?: number
-  suggested: boolean
-  savedId?: string
-  error?: string
-}
+export type SpeakRow = z.infer<typeof SpeakRowSchema>
 
 /**
  * Saves every reviewed task, whatever the calendar answers. The calendar is
@@ -42,24 +33,42 @@ export async function saveReviewedTasks<Row extends SpeakRow>(rows: Row[], steps
 }
 
 const SpeakRowSchema = z.object({
-  id: z.string(),
+  id: z.string().trim().min(1),
   title: z.string(),
-  date: z.string(),
-  time: z.string(),
-  category: z.string(),
+  date: z.union([z.literal(''), z.iso.date()]),
+  time: z.union([z.literal(''), z.iso.time({ precision: -1 })]),
+  category: TaskContracts.CategorySchema,
   duration: z.number().optional(),
   suggested: z.boolean(),
-  savedId: z.string().optional(),
+  savedId: z.string().trim().min(1).optional(),
   error: z.string().optional(),
 })
-const SpeakReviewSchema = z.object({ draft: z.string(), rows: z.array(SpeakRowSchema) })
-export type SpeakReview = { draft: string; rows: SpeakRow[] }
+const LegacyReviewSchema = z.strictObject({ draft: z.string(), rows: z.array(SpeakRowSchema) })
+const SpeakReviewSchema = LegacyReviewSchema.extend({
+  captureId: z.uuid(),
+  owner: z.string().min(1),
+  timezone: z.string().min(1).refine((timeZone) => {
+    try {
+      new Intl.DateTimeFormat(undefined, { timeZone })
+      return true
+    } catch {
+      return false
+    }
+  }),
+}).refine(({ rows }) => new Set(rows.map(row => row.id)).size === rows.length)
+export type SpeakReview = z.infer<typeof SpeakReviewSchema>
+
+export function newSpeakCapture(owner: string) {
+  return { owner, captureId: localId(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }
+}
+
 type ReviewStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
 const reviewKey = (userId: string) => `healthyflow:speak-review:${userId}`
 
 /** Keeps what was said and the unsaved list on the device, so leaving the screen or a restart loses nothing. */
 export function storeSpeakReview(storage: ReviewStorage, userId: string, review: SpeakReview | null) {
+  if (review && review.owner !== userId) throw new Error('Review belongs to another account')
   if (review) storage.setItem(reviewKey(userId), JSON.stringify(review))
   else storage.removeItem(reviewKey(userId))
 }
@@ -67,12 +76,25 @@ export function storeSpeakReview(storage: ReviewStorage, userId: string, review:
 export function loadSpeakReview(storage: ReviewStorage, userId: string): SpeakReview | null {
   const stored = storage.getItem(reviewKey(userId))
   if (!stored) return null
+  let value: unknown
   try {
-    const parsed = SpeakReviewSchema.safeParse(JSON.parse(stored))
-    return parsed.success ? parsed.data as SpeakReview : null
+    value = JSON.parse(stored)
   } catch {
     return null
   }
+  const parsed = SpeakReviewSchema.safeParse(value)
+  if (parsed.success) return parsed.data.owner === userId ? parsed.data : null
+
+  // Only unversioned drafts without identity fields may inherit the storage key's owner.
+  const legacy = LegacyReviewSchema.safeParse(value)
+  if (!legacy.success) return null
+  const upgraded = {
+    ...legacy.data,
+    ...newSpeakCapture(userId),
+    rows: legacy.data.rows.map(row => ({ ...row, id: localId() })),
+  }
+  storeSpeakReview(storage, userId, upgraded)
+  return upgraded
 }
 
 export const SLOT_MINUTES = 30

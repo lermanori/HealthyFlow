@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { loadSpeakReview, nextFreeSlot, saveReviewedTasks, storeSpeakReview, type SpeakRow } from './speak'
+import { newSpeakCapture, loadSpeakReview, nextFreeSlot, saveReviewedTasks, storeSpeakReview, type SpeakRow } from './speak'
 
 const now = new Date('2026-12-14T10:05:00')
 
@@ -48,22 +48,56 @@ test('a saved task is not saved twice, and a failed one stays open with its erro
 
 test('an unsaved review comes back after a restart, for the same account only', () => {
   const storage = memoryStorage()
-  storeSpeakReview(storage, 'user-1', { draft: 'Call Danny tomorrow at ten', rows: [row('a', 'Call Danny')] })
-
-  assert.deepEqual(loadSpeakReview(storage, 'user-1'), {
+  const review = {
+    ...newSpeakCapture('user-1'),
+    timezone: 'Asia/Tokyo',
     draft: 'Call Danny tomorrow at ten',
     rows: [row('a', 'Call Danny')],
-  })
+  }
+  storeSpeakReview(storage, 'user-1', review)
+  assert.deepEqual(loadSpeakReview(storage, 'user-1'), review)
   assert.equal(loadSpeakReview(storage, 'user-2'), null)
+  assert.throws(() => storeSpeakReview(storage, 'user-2', review))
+  storage.setItem('healthyflow:speak-review:user-2', JSON.stringify(review))
+  assert.equal(loadSpeakReview(storage, 'user-2'), null)
+  storeSpeakReview(storage, 'user-2', null)
+  assert.deepEqual(loadSpeakReview(storage, 'user-1'), review)
+  storeSpeakReview(storage, 'user-1', null)
+  assert.equal(loadSpeakReview(storage, 'user-1'), null)
+  assert.notEqual(newSpeakCapture('user-1').captureId, review.captureId)
+})
+
+test('legacy action identifiers are replaced once, preserving saved tasks and errors', () => {
+  const storage = memoryStorage()
+  const rows = [{ ...row('a', 'Call'), savedId: 'saved' }, { ...row('a', 'Call'), error: 'Offline' }]
+  storage.setItem('healthyflow:speak-review:u', JSON.stringify({ draft: 'Call twice', rows }))
+  const review = loadSpeakReview(storage, 'u')
+  assert.ok(review)
+  assert.equal(review.owner, 'u')
+  assert.equal(review.timezone, Intl.DateTimeFormat().resolvedOptions().timeZone)
+  assert.equal(review.rows[0].savedId, 'saved')
+  assert.equal(review.rows[1].error, 'Offline')
+  assert.notEqual(review.rows[0].id, review.rows[1].id)
+  assert.deepEqual(loadSpeakReview(storage, 'u'), review)
+})
+
+test('invalid identity or rows cannot be mistaken for a legacy review', () => {
+  const storage = memoryStorage()
+  const review = { ...newSpeakCapture('u'), draft: 'Call', rows: [row('a', 'Call')] }
+  for (const change of [{ captureId: undefined }, { timezone: 'unknown' }, { rows: [...review.rows, ...review.rows] },
+    { rows: [{ ...review.rows[0], date: '2026-02-31' }] }]) {
+    storage.setItem('healthyflow:speak-review:u', JSON.stringify({ ...review, ...change }))
+    assert.equal(loadSpeakReview(storage, 'u'), null)
+  }
 })
 
 test('a cleared or unreadable review is not restored', () => {
   const storage = memoryStorage()
-  storeSpeakReview(storage, 'user-1', { draft: 'Call Danny', rows: [] })
+  storeSpeakReview(storage, 'user-1', { ...newSpeakCapture('user-1'), draft: 'Call Danny', rows: [] })
   storeSpeakReview(storage, 'user-1', null)
   assert.equal(loadSpeakReview(storage, 'user-1'), null)
 
-  storeSpeakReview(storage, 'user-1', { draft: 'Call Danny', rows: [] })
+  storeSpeakReview(storage, 'user-1', { ...newSpeakCapture('user-1'), draft: 'Call Danny', rows: [] })
   const [key] = [...storage.values.keys()]
   storage.setItem(key, '{"draft": 7')
   assert.equal(loadSpeakReview(storage, 'user-1'), null)

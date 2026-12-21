@@ -12,10 +12,12 @@ import { purchasesAvailable } from '../lib/purchases'
 import { paywallMoment, paywallSeenKey, type PaywallMoment } from '../utils/paywall'
 import { useDictatedText, useDictationLanguage } from '../hooks/useDictatedText'
 import { deviceCalendarService } from '../lib/deviceCalendar'
+import { localId } from '../lib/local/store'
 import { isNativeIOS } from '../lib/native'
 import {
   clockMinutes,
   loadSpeakReview,
+  newSpeakCapture,
   nextFreeSlot,
   saveReviewedTasks,
   slotSearchDates,
@@ -52,10 +54,10 @@ function errorText(error: unknown, fallback: string) {
 const text = (value: unknown) => typeof value === 'string' ? value.trim() : ''
 
 function rowsFrom(actions: Array<{ id: string; capability: string; args: Record<string, unknown> }>): Row[] {
-  return actions.filter((action) => action.capability === 'add_task').map(({ id, args }) => {
+  return actions.filter((action) => action.capability === 'add_task').map(({ args }) => {
     const time = text(args.startTime).slice(0, 5)
     return {
-      id,
+      id: localId(),
       title: text(args.title),
       date: text(args.scheduledDate) || (time ? format(new Date(), 'yyyy-MM-dd') : ''),
       time,
@@ -99,14 +101,20 @@ async function withSuggestions(rows: Row[]): Promise<Row[]> {
 }
 
 export default function SpeakPage() {
-  const queryClient = useQueryClient()
   const { user } = useAuth()
-  const owner = user?.id ?? null
-  const [restoredFor, setRestoredFor] = useState<string | null>(null)
+  return user ? <SpeakSession key={user.id} owner={user.id} /> : null
+}
+
+function SpeakSession({ owner }: { owner: string }) {
+  const queryClient = useQueryClient()
   const [language] = useDictationLanguage()
-  const [phase, setPhase] = useState<Phase>('speak')
-  const [draft, setDraft] = useState('')
-  const [rows, setRows] = useState<Row[]>([])
+  const [initial] = useState(() => loadSpeakReview(localStorage, owner))
+  const [capture, setCapture] = useState(() => initial
+    ? { owner, captureId: initial.captureId, timezone: initial.timezone }
+    : newSpeakCapture(owner))
+  const [phase, setPhase] = useState<Phase>(initial?.rows.some(row => !row.savedId) ? 'review' : 'speak')
+  const [draft, setDraft] = useState(initial?.draft ?? '')
+  const [rows, setRows] = useState<Row[]>(initial?.rows ?? [])
   const [editing, setEditing] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [calendarReady, setCalendarReady] = useState(true)
@@ -125,28 +133,26 @@ export default function SpeakPage() {
     language,
   })
 
-  useEffect(() => () => request.current?.abort(), [])
+  const active = useRef(true)
+  useEffect(() => {
+    active.current = true
+    return () => {
+      active.current = false
+      request.current?.abort()
+    }
+  }, [])
 
   // What was said and the unsaved list outlive this screen and a restart (#335).
+  const hasStoredDraft = useRef(Boolean(initial))
   useEffect(() => {
-    if (!owner || restoredFor === owner) return
-    setRestoredFor(owner)
-    const review = loadSpeakReview(localStorage, owner)
-    if (!review) return
-    setDraft(review.draft)
-    if (review.rows.some((row) => !row.savedId)) {
-      setRows(review.rows)
-      setPhase('review')
-    }
-  }, [owner, restoredFor])
-
-  useEffect(() => {
-    if (!owner || restoredFor !== owner) return
     const kept = phase === 'review' || phase === 'saving' ? { draft, rows }
       : phase !== 'done' && draft.trim() ? { draft, rows: [] }
       : null
-    storeSpeakReview(localStorage, owner, kept)
-  }, [owner, restoredFor, phase, draft, rows])
+    if (!kept && !hasStoredDraft.current) return
+    if (!kept && phase === 'speak') setCapture(newSpeakCapture(owner))
+    hasStoredDraft.current = Boolean(kept)
+    storeSpeakReview(localStorage, owner, kept && { ...capture, ...kept })
+  }, [owner, capture, phase, draft, rows])
 
   // Known from the Add itself: on the iPhone, a refused calendar is not waited for.
   const awaitingAccess = isNativeIOS && phase === 'done' && !calendarReady
@@ -205,6 +211,7 @@ export default function SpeakPage() {
   }, [phase])
 
   async function findTasks() {
+    if (!active.current) return
     const controller = new AbortController()
     request.current = controller
     setPhase('thinking')
@@ -308,17 +315,21 @@ export default function SpeakPage() {
     setPhase('saving')
     const { rows: next, calendarConnected } = await saveReviewedTasks(rows, {
       connectCalendar: async () => !isNativeIOS || await connectCalendar(),
-      save: async (row) => (await taskService.addTask({
-        title: row.title.trim(),
-        type: 'task',
-        category: row.category,
-        duration: row.duration,
-        startTime: row.time || null,
-        scheduledDate: row.date,
-        calendarRequested: true,
-      }, 'ai_parse')).id,
+      save: async (row) => {
+        if (!active.current) throw new Error('Review closed')
+        return (await taskService.addTask({
+          title: row.title.trim(),
+          type: 'task',
+          category: row.category,
+          duration: row.duration,
+          startTime: row.time || null,
+          scheduledDate: row.date,
+          calendarRequested: true,
+        }, 'ai_parse')).id
+      },
       failed: (error) => errorText(error, 'Not saved. Try again.'),
     })
+    if (!active.current) return
     setRows(next)
     setCalendarReady(calendarConnected)
     void queryClient.invalidateQueries({ queryKey: DAY_SUMMARY_QUERY_KEY })
@@ -337,6 +348,7 @@ export default function SpeakPage() {
   function startOver() {
     dictated.current = false
     clearTranscript()
+    setCapture(newSpeakCapture(owner))
     setDraft('')
     setRows([])
     setNotice(null)
