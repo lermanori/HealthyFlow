@@ -1,3 +1,9 @@
+### 2026-12-21 19:49 — `feat/healthyflow-1.5.0`
+
+Start the 1.5.0 branch from 2b62bbd. Both targets report 1.5.0 (1) in Debug and Release via xcodebuild -showBuildSettings, and frontend typecheck passes.
+
+---
+
 ### 2026-12-21 18:32 — `main`
 
 Merge capture history, calendar recovery and Voice account controls for internal TestFlight 1.4.0 (2). Hide the previous account email in the local day and Guest notices. Premium remains disabled.
