@@ -1,5 +1,11 @@
 ### 2026-12-21 19:53 — `feat/healthyflow-1.5.0`
 
+Keep Apple by default and isolate optional native transcription in development. Mock provider interruption and cancellation tests pass, including without a global navigator. The integrated frontend suite passes 525 tests. Whisper is still a separate prototype.
+
+---
+
+### 2026-12-21 19:53 — `feat/healthyflow-1.5.0`
+
 Keep capture identity, row IDs and timezone through review and restart. Legacy drafts upgrade once and account changes remount the capture session. Speak and browser startup tests pass.
 
 ---

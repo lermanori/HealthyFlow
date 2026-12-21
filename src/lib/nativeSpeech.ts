@@ -21,7 +21,7 @@ export type NativeSpeechStateEvent = {
   message?: string
 }
 
-interface NativeSpeechPlugin {
+export interface NativeSpeechPlugin {
   getAvailability(options?: { locale?: string }): Promise<NativeSpeechAvailability>
   start(options?: { locale?: string; readyCue?: boolean }): Promise<{ locale: string }>
   stop(): Promise<{ text: string }>
@@ -37,3 +37,13 @@ interface NativeSpeechPlugin {
 }
 
 export const NativeSpeech = registerPlugin<NativeSpeechPlugin>('NativeSpeech')
+
+// Only internal development builds can opt into a separately registered bridge.
+// Missing test bridges must surface their own errors, never switch engines.
+export function selectNativeSpeech(
+  dev: boolean,
+  testFlag: string | undefined,
+  createTestProvider = () => registerPlugin<NativeSpeechPlugin>('TestNativeSpeech'),
+): NativeSpeechPlugin {
+  return dev && testFlag === 'true' ? createTestProvider() : NativeSpeech
+}
