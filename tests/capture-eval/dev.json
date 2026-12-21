@@ -1,0 +1,103 @@
+[
+  {
+    "id": "en-pair",
+    "text": "Call Maya tomorrow. Pay Dan",
+    "expected": [
+      {
+        "title": "Call Maya",
+        "scheduledDate": "2026-12-22"
+      },
+      {
+        "title": "Pay Dan",
+        "scheduledDate": null
+      }
+    ]
+  },
+  {
+    "id": "en-negative",
+    "text": "Do not email Jane",
+    "expected": []
+  },
+  {
+    "id": "en-fix",
+    "text": "Meet Joe today, actually tomorrow",
+    "expected": [
+      {
+        "title": "Meet Joe",
+        "scheduledDate": "2026-12-22"
+      }
+    ],
+    "correction": true
+  },
+  {
+    "id": "he-date",
+    "text": "להתקשר לנועה מחר",
+    "expected": [
+      {
+        "title": "להתקשר לנועה",
+        "scheduledDate": "2026-12-22"
+      }
+    ]
+  },
+  {
+    "id": "he-negative",
+    "text": "לא לשלוח לדני",
+    "expected": []
+  },
+  {
+    "id": "he-fix",
+    "text": "לשלם לרון מחר, בעצם היום",
+    "expected": [
+      {
+        "title": "לשלם לרון",
+        "scheduledDate": "2026-12-21"
+      }
+    ],
+    "correction": true
+  },
+  {
+    "id": "de-date",
+    "text": "Lea anrufen heute",
+    "expected": [
+      {
+        "title": "Lea anrufen",
+        "scheduledDate": "2026-12-21"
+      }
+    ]
+  },
+  {
+    "id": "de-negative",
+    "text": "Paul nicht anrufen",
+    "expected": []
+  },
+  {
+    "id": "de-fix",
+    "text": "Tim treffen heute, nein morgen",
+    "expected": [
+      {
+        "title": "Tim treffen",
+        "scheduledDate": "2026-12-22"
+      }
+    ],
+    "correction": true
+  },
+  {
+    "id": "mixed-pair",
+    "text": "Email יעל today and Max anrufen",
+    "expected": [
+      {
+        "title": "Email יעל",
+        "scheduledDate": "2026-12-21"
+      },
+      {
+        "title": "Max anrufen",
+        "scheduledDate": null
+      }
+    ]
+  },
+  {
+    "id": "silence",
+    "text": "",
+    "expected": []
+  }
+]

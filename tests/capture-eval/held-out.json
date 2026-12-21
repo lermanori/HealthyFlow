@@ -1,0 +1,57 @@
+[
+  {
+    "id": "en-name",
+    "text": "Call Fred, actually Frank",
+    "expected": [
+      {
+        "title": "Call Frank",
+        "scheduledDate": null
+      }
+    ],
+    "correction": true
+  },
+  {
+    "id": "he-pair",
+    "text": "לצלם היום. לדבר עם מיכל",
+    "expected": [
+      {
+        "title": "לצלם",
+        "scheduledDate": "2026-12-21"
+      },
+      {
+        "title": "לדבר עם מיכל",
+        "scheduledDate": null
+      }
+    ]
+  },
+  {
+    "id": "de-day",
+    "text": "Eva am Mittwoch treffen",
+    "expected": [
+      {
+        "title": "Eva treffen",
+        "scheduledDate": "2026-12-23"
+      }
+    ]
+  },
+  {
+    "id": "mixed-day",
+    "text": "Send דנה the report morgen",
+    "expected": [
+      {
+        "title": "Send דנה the report",
+        "scheduledDate": "2026-12-22"
+      }
+    ]
+  },
+  {
+    "id": "de-no",
+    "text": "Nicht buchen",
+    "expected": []
+  },
+  {
+    "id": "quiet",
+    "text": "  ",
+    "expected": []
+  }
+]

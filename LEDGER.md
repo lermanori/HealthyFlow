@@ -1,3 +1,9 @@
+### 2026-12-21 19:51 — `feat/healthyflow-1.5.0`
+
+Add synthetic development and held-out dictations with an offline scorer for actions and corrections. Four scorer tests pass. This baseline is a literal comparator and does not measure production AI or live speech.
+
+---
+
 ### 2026-12-21 19:49 — `feat/healthyflow-1.5.0`
 
 Start the 1.5.0 branch from 2b62bbd. Both targets report 1.5.0 (1) in Debug and Release via xcodebuild -showBuildSettings, and frontend typecheck passes.
