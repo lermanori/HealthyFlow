@@ -45,3 +45,8 @@ export async function clearTodayWidget() {
   if (!Capacitor.isNativePlatform()) return
   await HealthyFlowWidget.clear()
 }
+
+/** The widget shows a task title, so it must not outlive the person it belongs to. */
+export async function clearWidgetForNewOwner(from: string | null, to: string | null, clear = clearTodayWidget) {
+  if (from !== to) await clear()
+}

@@ -3,7 +3,7 @@ import { registerPlugin, type PluginListenerHandle } from '@capacitor/core'
 export type NativeSpeechAvailability = {
   available: boolean
   locale?: string
-  engine?: 'speechTranscriber' | 'dictationTranscriber'
+  engine?: 'speechTranscriber' | 'dictationTranscriber' | 'whisper'
   modelStatus?: 'unsupported' | 'supported' | 'downloading' | 'installed' | 'unknown'
   permission?: 'notDetermined' | 'denied' | 'granted' | 'unknown'
   reason?: string

@@ -275,6 +275,23 @@ export function capturedTask(database: LocalDatabase, source: CaptureSource) {
   return task
 }
 
+/** Takes one approved link off a task. The task stays, and the link stops
+ * being offered as earlier context. */
+export async function unlinkContext(userId: string, taskId: string, entityId: string): Promise<void> {
+  await mutateLocalDatabase(userId, (database) => ({
+    next: {
+      ...database,
+      captureLinks: database.captureLinks.map((entry) => {
+        if (entry.taskId !== taskId || !entry.context) return entry
+        const { context, ...source } = entry
+        const links = context.links.filter((link) => link.entityId !== entityId)
+        return links.length || context.deadline ? { ...source, context: { ...context, links } } : source
+      }),
+    },
+    result: undefined,
+  }))
+}
+
 /**
  * Create an Item.
  *
@@ -321,7 +338,10 @@ export async function createLocalTask(userId: string, input: LocalTaskInput, cap
         ...database,
         tasks: [...database.tasks, row],
         captureLinks: source
-          ? [...database.captureLinks, { captureId: source.captureId, rowId: source.rowId, taskId: row.id }]
+          ? [...database.captureLinks, {
+              captureId: source.captureId, rowId: source.rowId, taskId: row.id,
+              ...(source.context && { context: source.context }),
+            }]
           : database.captureLinks,
       },
       result: row,

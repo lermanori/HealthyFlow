@@ -866,6 +866,7 @@ export const aiService = {
       calendar?: NonNullable<AssistantContext['calendar']>
       handoff?: WorkoutPlanTalkHandoff
       captureTasks?: true
+      extractContext?: true
       signal?: AbortSignal
     } = {},
   ): Promise<AssistantChatResponse> => {
@@ -879,6 +880,7 @@ export const aiService = {
       calendar: options.calendar,
       handoff: options.handoff,
       captureTasks: options.captureTasks,
+      extractContext: options.extractContext,
     }, { signal: options.signal })
     return response.data
   },

@@ -1,4 +1,7 @@
 import Capacitor
+#if WHISPER_TEST
+import CapApp_SPM
+#endif
 
 final class HealthyFlowViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
@@ -11,6 +14,9 @@ final class HealthyFlowViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(TalkAttachmentsPlugin())
 #if HANDSFREE_PROBE
         bridge?.registerPluginInstance(HandsFreeTalkProbePlugin())
+#endif
+#if WHISPER_TEST
+        bridge?.registerPluginInstance(TestWhisperPlugin())
 #endif
     }
 }

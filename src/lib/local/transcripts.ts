@@ -1,4 +1,4 @@
-import { Directory } from '@capacitor/filesystem'
+import { Directory, type Filesystem } from '@capacitor/filesystem'
 import { z } from 'zod'
 import type { SpeakReview } from '../speak'
 import { filesystemDriver, type LocalStoreDriver } from './store'
@@ -56,6 +56,19 @@ export function transcriptStore(disk: LocalStoreDriver, now = Date.now) {
     erase: (owner: string, captureId?: string) => run(async () => {
       for (const file of await owned(owner, captureId)) await disk.remove(file.name)
     }),
+    /** A Guest signing in: their transcripts follow the day they kept, with the
+     * expiry they had, or are erased with the day they discarded. */
+    handOver: (from: string, to: string, keep: boolean) => run(async () => {
+      if (from === to) return
+      for (const { name, captureId, approved } of await owned(from)) {
+        if (keep && valid(approved) && !(await owned(to, captureId)).length) {
+          const text = await disk.read(name)
+          if (text === null) throw new Error('Transcript could not be read')
+          await disk.write(prefix + [approved, ownerKey(to), captureId].join('.'), text)
+        }
+        await disk.remove(name)
+      }
+    }),
     sweep: () => run(async () => {
       let next: number | null = null
       for (const { name, approved } of await files()) {
@@ -67,7 +80,10 @@ export function transcriptStore(disk: LocalStoreDriver, now = Date.now) {
   }
 }
 
-export const transcripts = transcriptStore(filesystemDriver(Directory.LibraryNoCloud, name => name.startsWith(prefix)))
+// iOS has no Library/NoCloud folder until something is written there.
+export const transcriptDriver = (files?: typeof Filesystem) => filesystemDriver(
+  Directory.LibraryNoCloud, name => name.startsWith(prefix), { files, createFolder: true })
+export const transcripts = transcriptStore(transcriptDriver())
 export const TRANSCRIPTS_CHECKED = 'healthyflow:transcripts-checked'
 export const TRANSCRIPTS_CHANGED = 'healthyflow:transcripts-changed'
 

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
-import { ArrowRight, CalendarCheck, Check, History as HistoryIcon, Loader2, Mic, Settings, Square, X } from 'lucide-react'
+import { ArrowRight, CalendarCheck, Check, History as HistoryIcon, Loader2, Mic, Settings, Square, Trash2, Undo2, X } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { captureReplySchema } from '../../backend/src/capture-schema'
 import { useAuth } from '../context/AuthContext'
+import CaptureContextReview from '../components/CaptureContextReview'
 import AiConsentDialog from '../components/AiConsentDialog'
 import PaywallSheet from '../components/PaywallSheet'
 import { readRememberedSessionUser } from '../lib/session'
@@ -18,10 +19,14 @@ import { useDictatedText, useDictationLanguage } from '../hooks/useDictatedText'
 import { deviceCalendarService } from '../lib/deviceCalendar'
 import { capturedTask } from '../lib/local/day'
 import { localDayUser } from '../lib/local/services'
+import { knownContexts, openQuestion, sameName, type KnownContext } from '../lib/contextIndex'
 import { loadLocalDatabase, localId } from '../lib/local/store'
 import { isNativeIOS } from '../lib/native'
 import {
   clockMinutes,
+  confirmedContext,
+  resolveContext,
+  reviewContexts,
   loadSpeakReview,
   newSpeakCapture,
   nextFreeSlot,
@@ -52,16 +57,19 @@ type Row = SpeakRow
 type Phase = 'restoring' | 'speak' | 'thinking' | 'review' | 'saving' | 'done'
 
 function errorText(error: unknown, fallback: string) {
+  if ((error as { code?: unknown } | null)?.code === 'ERR_NETWORK') return 'No connection. Your words are still here. Try again when you’re online.'
   const response = (error as { response?: { data?: { error?: string } } })?.response
   return response?.data?.error ?? (error instanceof Error ? error.message : fallback)
 }
 
-function rowsFrom(response: unknown, dictation: string): Row[] {
+function rowsFrom(response: unknown, dictation: string, includeContext: boolean): Row[] {
   const reply = captureReplySchema(dictation).safeParse(response)
   if (!reply.success) throw new Error('Could not verify the tasks. Check your words and try again.')
-  // Keep unconfirmed links and evidence out of persisted review rows.
-  return reply.data.pendingActions.map(({ args }) => ({
+  const contexts = includeContext && reply.data.captureContext
+    ? reviewContexts(reply.data.captureContext, dictation) : []
+  return reply.data.pendingActions.map(({ args }, index) => ({
     id: localId(),
+    context: contexts[index],
     title: args.title,
     date: args.scheduledDate ?? (args.startTime ? format(new Date(), 'yyyy-MM-dd') : ''),
     time: args.startTime ?? '',
@@ -110,6 +118,7 @@ export default function SpeakPage() {
 
 function SpeakSession({ owner }: { owner: string }) {
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
   const [language] = useDictationLanguage()
   const { isDemoSession } = useAuth()
   const [keepText, setKeepText] = useState(false)
@@ -135,6 +144,9 @@ function SpeakSession({ owner }: { owner: string }) {
   const request = useRef<AbortController | null>(null)
   const [paywall, setPaywall] = useState<{ trigger: PaywallTrigger; moment: PaywallMoment | null } | null>(null)
   const dictated = useRef(false)
+  const [cleared, setCleared] = useState('')
+  // Send from the recording: 'stopping' waits for the last words, 'ready' has them in the draft.
+  const [sending, setSending] = useState<'stopping' | 'ready' | null>(null)
   const calendarReported = useRef(false)
   const { isListening, isPreparing, dictationError, dictationStatus, toggleDictation, clearTranscript } = useDictatedText({
     text: draft,
@@ -195,6 +207,20 @@ function SpeakSession({ owner }: { owner: string }) {
     hasStoredDraft.current = Boolean(kept)
     storeSpeakReview(localStorage, owner, kept && { ...capture, ...kept })
   }, [owner, capture, phase, draft, rows])
+
+  // Names approved earlier stay on this device. Nothing here is sent anywhere.
+  const [known, setKnown] = useState<KnownContext[]>([])
+  const hasContext = phase === 'review' && rows.some(row => row.context?.links.length)
+  useEffect(() => {
+    if (!hasContext || isDemoSession || localDayUser() !== owner) return
+    let cancelled = false
+    loadLocalDatabase(owner).then(database => {
+      if (!cancelled && localDayUser() === owner && readRememberedSessionUser()?.id === owner) setKnown(knownContexts(database))
+    }).catch(() => {
+      if (!cancelled) setNotice('Could not check earlier names. You can still add these tasks.')
+    })
+    return () => { cancelled = true }
+  }, [hasContext, isDemoSession, owner])
 
   // Known from the Add itself: on the iPhone, a refused calendar is not waited for.
   const awaitingAccess = isNativeIOS && phase === 'done' && !calendarReady
@@ -259,13 +285,14 @@ function SpeakSession({ owner }: { owner: string }) {
     setPhase('thinking')
     setNotice(null)
     try {
+      const includeContext = !isDemoSession && localDayUser() === owner
       const response = await aiService.chat(
         [{ role: 'user', content: draft.trim() }],
         MODEL,
         undefined,
-        { captureTasks: true, signal: controller.signal },
+        { captureTasks: true, extractContext: includeContext || undefined, signal: controller.signal },
       )
-      const found = rowsFrom(response, draft.trim())
+      const found = rowsFrom(response, draft.trim(), includeContext)
       if (found.length === 0) {
         analytics.capture('capture_empty')
         setNotice('I didn’t hear anything to put in your calendar.')
@@ -294,9 +321,33 @@ function SpeakSession({ owner }: { owner: string }) {
     }
   }
 
+  useEffect(() => {
+    if (!sending || isListening) return
+    // The final words reach the draft in this same commit, so send from the next one.
+    if (sending === 'stopping') return setSending('ready')
+    setSending(null)
+    if (dictationError) return
+    if (draft.trim()) void submitDraft()
+    else setNotice('I didn’t hear anything. Try again.')
+  }, [sending, isListening]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  function clearDraft() {
+    setCleared(draft)
+    setDraft('')
+    clearTranscript()
+    setNotice(null)
+    dictated.current = false
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault()
+    await submitDraft()
+  }
+
+  async function submitDraft() {
     if (!draft.trim() || isListening || isPreparing || phase !== 'speak') return
+    const asked = !isDemoSession && localDayUser() === owner ? openQuestion(draft) : null
+    if (asked) return answerQuestion(asked)
     analytics.capture('capture_submitted', { source: dictated.current ? 'dictation' : 'typed' })
     setPhase('thinking')
     setNotice(null)
@@ -309,6 +360,22 @@ function SpeakSession({ owner }: { owner: string }) {
       setNotice(errorText(error, 'AI permission could not be checked. Nothing was sent.'))
     }
     setPhase('speak')
+  }
+
+  // Answered from this device alone: no AI, no task, nothing saved.
+  async function answerQuestion(name: string) {
+    setNotice(null)
+    try {
+      const known = knownContexts(await loadLocalDatabase(owner))
+      if (localDayUser() !== owner || readRememberedSessionUser()?.id !== owner) return
+      if (!known.some(entry => entry.aliases.some(alias => sameName(alias, name)))) {
+        return setNotice(`No saved task is linked to “${name}”.`)
+      }
+      startOver()
+      navigate('/open', { state: { owner, name } })
+    } catch {
+      setNotice('Could not read your tasks. Try again.')
+    }
   }
 
   async function decideConsent(decision: 'accepted' | 'declined') {
@@ -345,7 +412,9 @@ function SpeakSession({ owner }: { owner: string }) {
   async function connectFromReview() {
     if (!await connectCalendar()) return
     try {
-      setRows(await withSuggestions(rows))
+      const ready = await withSuggestions(rows)
+      // Never restore removed links or tasks from an earlier calendar read.
+      setRows(current => current === rows ? ready : current)
     } catch (error) {
       setNotice(errorText(error, 'Your calendar could not be read.'))
     }
@@ -394,6 +463,8 @@ function SpeakSession({ owner }: { owner: string }) {
       connectCalendar: async () => !isNativeIOS || await connectCalendar(),
       save: async (row) => {
         if (!active.current) throw new Error('Review closed')
+        const context = confirmedContext(row.context)
+        if (context && (isDemoSession || localDayUser() !== owner)) throw new Error('Review closed')
         return (await taskService.addTask({
           title: row.title.trim(),
           type: 'task',
@@ -402,7 +473,7 @@ function SpeakSession({ owner }: { owner: string }) {
           startTime: row.time || null,
           scheduledDate: row.date,
           calendarRequested: true,
-        }, 'ai_parse', { owner, captureId: capture.captureId, rowId: row.id })).id
+        }, 'ai_parse', { owner, captureId: capture.captureId, rowId: row.id, context })).id
       },
       failed: (error) => errorText(error, 'Not saved. Try again.'),
     })
@@ -424,6 +495,7 @@ function SpeakSession({ owner }: { owner: string }) {
 
   function startOver() {
     dictated.current = false
+    setCleared('')
     setKeepText(false)
     clearTranscript()
     setCapture(newSpeakCapture(owner))
@@ -448,6 +520,12 @@ function SpeakSession({ owner }: { owner: string }) {
   const unsaved = rows.filter((row) => !row.savedId)
   const canAdd = unsaved.length > 0 && unsaved.every((row) => row.date && row.title.trim())
   const reviewing = phase === 'review' || phase === 'saving'
+  const asked = new Set<string>()
+  const questionsFor = (row: Row) => {
+    const first = new Set(row.savedId ? [] : row.context?.links.map(link => link.entityId).filter(id => !asked.has(id)))
+    first.forEach(id => asked.add(id))
+    return first
+  }
 
   return (
     <section className="mx-auto flex h-full w-full max-w-lg flex-col px-5" aria-label="Speak">
@@ -479,7 +557,7 @@ function SpeakSession({ owner }: { owner: string }) {
             data-demo-id="talk-input"
             dir="auto"
             value={draft}
-            onChange={(event) => setDraft(event.target.value)}
+            onChange={(event) => { setDraft(event.target.value); setCleared('') }}
             disabled={phase === 'thinking' || isListening}
             placeholder="Call Dana tomorrow at ten, send Tom the quote by Thursday, and book the venue."
             className="mt-4 min-h-0 w-full flex-1 resize-none bg-transparent text-xl leading-8 text-ink outline-none placeholder:text-ink-muted/60 disabled:opacity-100"
@@ -498,8 +576,8 @@ function SpeakSession({ owner }: { owner: string }) {
             ) : (
               <button
                 type="button"
-                onClick={() => { dictated.current = true; void toggleDictation() }}
-                disabled={isPreparing}
+                onClick={() => { dictated.current = true; setNotice(null); void toggleDictation() }}
+                disabled={isPreparing || sending !== null}
                 aria-label={isPreparing ? 'Getting ready' : isListening ? 'Stop' : 'Speak'}
                 aria-pressed={isListening}
                 className={`flex h-24 w-24 items-center justify-center rounded-full bg-action text-on-action shadow-overlay transition-transform active:scale-95 disabled:opacity-50 ${isListening ? 'talk-capture-mic-listening' : ''}`}
@@ -507,8 +585,22 @@ function SpeakSession({ owner }: { owner: string }) {
                 {isListening ? <Square size={30} aria-hidden="true" /> : <Mic size={36} aria-hidden="true" />}
               </button>
             )}
+            {phase === 'speak' && !isListening && !sending && (draft.trim() || cleared) && (
+              <button type="button" disabled={isPreparing} aria-label={draft.trim() ? 'Clear text' : 'Undo clear'}
+                onClick={() => draft.trim() ? clearDraft() : (setDraft(cleared), setCleared(''))}
+                className="absolute left-0 flex h-14 w-14 items-center justify-center rounded-full border border-line bg-card text-ink-muted disabled:opacity-50">
+                {draft.trim() ? <Trash2 className="h-5 w-5" aria-hidden="true" /> : <Undo2 className="h-5 w-5" aria-hidden="true" />}
+              </button>
+            )}
+            {phase === 'speak' && isListening && (
+              <button type="button" disabled={sending !== null} aria-label="Stop and continue"
+                onClick={() => { setSending('stopping'); void toggleDictation() }}
+                className="absolute right-0 flex h-14 w-14 items-center justify-center rounded-full bg-ink text-page shadow-section disabled:opacity-50">
+                <ArrowRight className="h-6 w-6" aria-hidden="true" />
+              </button>
+            )}
             {phase === 'speak' && draft.trim() && !isListening && (
-              <button type="submit" disabled={isPreparing} aria-label="Continue" className="absolute right-0 flex h-14 w-14 items-center justify-center rounded-full bg-ink text-page shadow-section disabled:opacity-50">
+              <button type="submit" disabled={isPreparing || sending !== null} aria-label="Continue" className="absolute right-0 flex h-14 w-14 items-center justify-center rounded-full bg-ink text-page shadow-section disabled:opacity-50">
                 <ArrowRight className="h-6 w-6" aria-hidden="true" />
               </button>
             )}
@@ -550,6 +642,12 @@ function SpeakSession({ owner }: { owner: string }) {
                     </button>
                   )}
                 </div>
+                {row.context && !row.savedId && (
+                  <CaptureContextReview context={row.context} draft={draft} disabled={phase === 'saving'}
+                    known={known} ask={questionsFor(row)}
+                    onResolve={(entityId, knownId) => setRows(current => resolveContext(current, entityId, knownId))}
+                    onChange={context => patch(row.id, { context })} />
+                )}
                 {row.error && <p role="alert" className="mt-1 text-sm text-state-danger">{row.error}</p>}
                 {editing === row.id && (
                   <div className="mt-3 space-y-2 rounded-2xl bg-sunken p-3">
@@ -567,6 +665,9 @@ function SpeakSession({ owner }: { owner: string }) {
               </li>
             ))}
           </ul>
+          {unsaved.some(row => row.context?.links.length || row.context?.deadline) && (
+            <p className="mt-2 text-sm text-ink-muted">Tap a name to edit. Add confirms these links and due dates.</p>
+          )}
           {draft.trim() && !isDemoSession && localDayUser() === owner && (
             <label className="mt-2 flex min-h-11 items-center gap-3 text-sm text-ink">
               <input type="checkbox" className="h-5 w-5 shrink-0 accent-accent" checked={keepText}

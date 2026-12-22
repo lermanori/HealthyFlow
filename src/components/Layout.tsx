@@ -468,7 +468,7 @@ export default function Layout({
   ), document.body)
 
   // The one-screen flow has no app chrome: speak, review, done, its history and settings.
-  if (['/capture', '/history', '/settings'].includes(location.pathname)) {
+  if (['/capture', '/history', '/open', '/settings'].includes(location.pathname)) {
     return (
       <main
         ref={contentRef}

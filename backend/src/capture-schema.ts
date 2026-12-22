@@ -71,3 +71,6 @@ export function captureReplySchema(dictation: string) {
     }
   })
 }
+
+// Default export for browser modules also loaded by the Node test runner.
+export default { CaptureContextSchema }

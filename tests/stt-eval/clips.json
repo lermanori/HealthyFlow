@@ -1,0 +1,296 @@
+[
+ {
+  "id": "he-quote",
+  "language": "he",
+  "text": "נפגשתי עם יוסי מאלפא לגבי הפרויקט בהרצליה. הבטחתי לשלוח לו הצעה עד יום חמישי",
+  "names": [
+   [
+    "יוסי"
+   ],
+   [
+    "מאלפא"
+   ],
+   [
+    "בהרצליה"
+   ]
+  ],
+  "deadlines": [
+   [
+    "עד יום חמישי"
+   ]
+  ],
+  "correction": []
+ },
+ {
+  "id": "he-costs",
+  "language": "he",
+  "text": "לברר עם דני את עלויות החומרים עד מחר בצהריים",
+  "names": [
+   [
+    "דני"
+   ]
+  ],
+  "deadlines": [
+   [
+    "עד מחר בצהריים"
+   ]
+  ],
+  "correction": []
+ },
+ {
+  "id": "he-review",
+  "language": "he",
+  "text": "לבדוק את ה-pull request של Connect היום בארבע ולעדכן את רע",
+  "names": [
+   [
+    "pull request",
+    "פול ריקווסט"
+   ],
+   [
+    "Connect",
+    "קונקט"
+   ],
+   [
+    "רע"
+   ]
+  ],
+  "deadlines": [
+   [
+    "היום בארבע",
+    "היום ב 4"
+   ]
+  ],
+  "correction": []
+ },
+ {
+  "id": "he-fix",
+  "language": "he",
+  "text": "לקבוע עם שפר ביום שני, בעצם ביום שלישי בעשר",
+  "names": [
+   [
+    "שפר"
+   ]
+  ],
+  "deadlines": [
+   [
+    "ביום שלישי בעשר",
+    "ביום שלישי ב 10"
+   ]
+  ],
+  "correction": [
+   [
+    "ביום שלישי"
+   ]
+  ]
+ },
+ {
+  "id": "he-negative",
+  "language": "he",
+  "text": "לא להתקשר לדיאנה היום, רק לשלוח לה הודעה מחר",
+  "names": [
+   [
+    "לדיאנה"
+   ]
+  ],
+  "deadlines": [
+   [
+    "מחר"
+   ]
+  ],
+  "correction": [
+   [
+    "לא להתקשר"
+   ]
+  ]
+ },
+ {
+  "id": "he-number",
+  "language": "he",
+  "text": "לשלם לקבלן אלפיים וחמש מאות שקל עד סוף החודש",
+  "names": [],
+  "deadlines": [
+   [
+    "עד סוף החודש"
+   ]
+  ],
+  "correction": []
+ },
+ {
+  "id": "he-travel",
+  "language": "he",
+  "text": "לנסוע להורים ביום שישי בשש ולפני זה לקנות נרות",
+  "names": [],
+  "deadlines": [
+   [
+    "ביום שישי בשש",
+    "ביום שישי ב 6"
+   ]
+  ],
+  "correction": []
+ },
+ {
+  "id": "he-names",
+  "language": "he",
+  "text": "להכיר בין מאיה כהן מבטא לבין רון לוי מהארבור",
+  "names": [
+   [
+    "מאיה כהן"
+   ],
+   [
+    "רון לוי"
+   ],
+   [
+    "מבטא"
+   ]
+  ],
+  "deadlines": [],
+  "correction": []
+ },
+ {
+  "id": "en-quote",
+  "language": "en",
+  "text": "I met Maya from Alpha about the Harbor project. I promised to send her the quote by Thursday",
+  "names": [
+   [
+    "Maya"
+   ],
+   [
+    "Alpha"
+   ],
+   [
+    "Harbor"
+   ]
+  ],
+  "deadlines": [
+   [
+    "by Thursday"
+   ]
+  ],
+  "correction": []
+ },
+ {
+  "id": "en-fix",
+  "language": "en",
+  "text": "Meet Joe on Monday, actually Tuesday at ten",
+  "names": [
+   [
+    "Joe"
+   ]
+  ],
+  "deadlines": [
+   [
+    "Tuesday at ten",
+    "Tuesday at 10"
+   ]
+  ],
+  "correction": [
+   [
+    "Tuesday"
+   ]
+  ]
+ },
+ {
+  "id": "en-negative",
+  "language": "en",
+  "text": "Do not call Jane today, email her tomorrow",
+  "names": [
+   [
+    "Jane"
+   ]
+  ],
+  "deadlines": [
+   [
+    "tomorrow"
+   ]
+  ],
+  "correction": [
+   [
+    "do not call"
+   ]
+  ]
+ },
+ {
+  "id": "de-quote",
+  "language": "de",
+  "text": "Ich habe Jörg Müller von Alpha getroffen und schicke ihm das Angebot bis Donnerstag",
+  "names": [
+   [
+    "Jörg Müller"
+   ],
+   [
+    "Alpha"
+   ]
+  ],
+  "deadlines": [
+   [
+    "bis Donnerstag"
+   ]
+  ],
+  "correction": []
+ },
+ {
+  "id": "de-fix",
+  "language": "de",
+  "text": "Tim am Montag treffen, nein, am Dienstag um zehn",
+  "names": [
+   [
+    "Tim"
+   ]
+  ],
+  "deadlines": [
+   [
+    "Dienstag um zehn",
+    "Dienstag um 10"
+   ]
+  ],
+  "correction": [
+   [
+    "am Dienstag"
+   ]
+  ]
+ },
+ {
+  "id": "de-negative",
+  "language": "de",
+  "text": "Paul heute nicht anrufen, morgen eine Nachricht schicken",
+  "names": [
+   [
+    "Paul"
+   ]
+  ],
+  "deadlines": [
+   [
+    "morgen"
+   ]
+  ],
+  "correction": [
+   [
+    "nicht anrufen"
+   ]
+  ]
+ },
+ {
+  "id": "he-silence",
+  "language": "he",
+  "text": "",
+  "names": [],
+  "deadlines": [],
+  "correction": []
+ },
+ {
+  "id": "en-silence",
+  "language": "en",
+  "text": "",
+  "names": [],
+  "deadlines": [],
+  "correction": []
+ },
+ {
+  "id": "de-silence",
+  "language": "de",
+  "text": "",
+  "names": [],
+  "deadlines": [],
+  "correction": []
+ }
+]

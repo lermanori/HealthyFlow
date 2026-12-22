@@ -22,11 +22,20 @@ test('the app starts in a Vite development browser without server-only module er
     browser = await chromium.launch()
     const page = await browser.newPage()
     await page.clock.install()
-    const spokenText = 'Tomorrow at ten, call Danny for half an hour.'
+    const spokenText = 'For Atlas, tomorrow at ten call Danny for half an hour. Send Maya from Alpha the invoice by Friday.'
     await page.addInitScript({ content: `
       window.SpeechRecognition = class {
+        // Held open, words stay interim until stop() delivers the last of them.
+        stop() {
+          this.onresult?.({ resultIndex: 0, results: [{ 0: { transcript: window.heldSpeech, confidence: 1 }, isFinal: true }] })
+          this.onend?.()
+        }
         start() {
           this.onstart?.()
+          if (window.heldSpeech !== undefined) {
+            if (window.heldSpeech) this.onresult?.({ resultIndex: 0, results: [{ 0: { transcript: 'For Atlas', confidence: 0 }, isFinal: false }] })
+            return
+          }
           this.onresult?.({
             resultIndex: 0,
             results: [{ 0: { transcript: ${JSON.stringify(spokenText)}, confidence: 1 }, isFinal: true }],
@@ -112,6 +121,7 @@ test('the app starts in a Vite development browser without server-only module er
     let confirmationAttempts = 0
     let archiveAvailable = false
     let cloudRequests = 0
+    let offline = false
     await page.route('http://localhost:3001/api/**', async (route) => {
       const request = route.request()
       if (request.method() === 'OPTIONS') {
@@ -120,6 +130,7 @@ test('the app starts in a Vite development browser without server-only module er
       }
 
       const path = new URL(request.url()).pathname
+      if (offline && path.startsWith('/api/ai/')) return route.abort('internetdisconnected')
       const json = (body: unknown) => route.fulfill({ headers: corsHeaders, json: body })
       if (path === '/api/ai/conversations') return json([])
       if (path.startsWith('/api/ai/conversations/') && request.method() === 'PUT') return json(request.postDataJSON())
@@ -148,7 +159,23 @@ test('the app starts in a Vite development browser without server-only module er
             },
           })
         }
-        return json({ message: 'Two tasks are ready to review.', toolEvents: [], pendingActions: [action, secondAction, { ...secondAction, id: '33333333-3333-4333-8333-333333333333', args: { ...secondAction.args, title: 'Not a task' } }] })
+        const third = { ...secondAction, id: '33333333-3333-4333-8333-333333333333', args: { ...secondAction.args, title: 'Not a task' } }
+        const reply = { message: '', toolEvents: [], pendingActions: [action, secondAction, third] }
+        if (captureAttempts === 3) return json(reply) // Legacy reply without context.
+        const mention = (kind: string, name: string) => ({ kind, name, evidence: name })
+        const link = (mentionIndex: number, role: string, evidence: string) =>
+          ({ mentionIndex, role, evidence, reason: evidence })
+        const project = link(2, 'subject', 'Atlas')
+        return json({ ...reply, captureContext: {
+          speaker: 'self',
+          mentions: [mention('person', 'Danny'), mention('person', 'Maya'), mention('project', 'Atlas'), mention('company', 'Alpha')],
+          actions: [
+            { deadline: null, links: [link(0, 'contact', 'call Danny'), project] },
+            { deadline: { date: '2027-01-01', time: null, evidence: 'by Friday' },
+              links: [link(1, 'recipient', 'Send Maya'), project, link(3, 'subject', 'Alpha')] },
+            { deadline: null, links: [link(3, 'subject', 'Alpha')] },
+          ],
+        } })
       }
       if (path === '/api/ai/chat/confirm') {
         confirmationAttempts += 1
@@ -384,7 +411,7 @@ test('the app starts in a Vite development browser without server-only module er
     assert.equal(await list.count(), 0)
     assert.equal(await dictation.inputValue(), spokenText)
     // A reload drops the mock in-memory day. Reopen the same account
-    // and check the persisted draft before retrying with a legacy reply.
+    // and check the persisted draft before retrying with a valid reply.
     await page.reload()
     await page.locator('#email').waitFor()
     await signInWithFreshStore()
@@ -394,8 +421,9 @@ test('the app starts in a Vite development browser without server-only module er
     await continueButton.click()
     await list.getByText('Tomorrow · 10:00').waitFor()
     await list.getByText('Pick a day').first().waitFor()
-    const sent = captureRequest as { captureTasks: boolean; model: string; messages: Array<{ content: string }> }
+    const sent = captureRequest as { captureTasks: boolean; extractContext: boolean; model: string; messages: Array<{ content: string }> }
     assert.equal(sent.captureTasks, true)
+    assert.equal(sent.extractContext, true)
     assert.equal(sent.model, 'gpt-5.4-mini')
     assert.deepEqual(sent.messages.map((message) => message.content), [spokenText], 'the server takes one dictation')
     const keep = page.getByRole('checkbox', { name: /Keep this transcript/ })
@@ -403,6 +431,15 @@ test('the app starts in a Vite development browser without server-only module er
     const add = page.getByRole('button', { name: 'Add 3 to calendar' })
     assert.equal(await add.isDisabled(), true, 'a task without a day cannot be added')
     await page.getByRole('button', { name: 'Remove Not a task' }).click()
+    const firstTask = list.getByRole('listitem').first()
+    const secondTask = list.getByRole('listitem').last()
+    assert.equal(await firstTask.getByText('Alpha').count(), 0)
+    await firstTask.getByRole('button', { name: /Person · contact.*Danny/ }).click()
+    await firstTask.getByText('call Danny', { exact: true }).waitFor({ timeout: 3000 })
+    await firstTask.getByLabel('Person name').fill('Daniel')
+    await firstTask.getByRole('button', { name: 'Done' }).click()
+    await secondTask.getByRole('button', { name: 'Remove link to Alpha' }).click()
+    assert.equal(await list.getByText('Atlas', { exact: true }).count(), 2)
     await list.getByRole('button', { name: /^Send invoice/ }).click()
     await page.getByLabel('Date', { exact: true }).fill(scheduledDate)
     await shot('review')
@@ -417,6 +454,13 @@ test('the app starts in a Vite development browser without server-only module er
       false,
       'the edited list came back after leaving the screen',
     )
+    await firstTask.getByText('Daniel').waitFor({ timeout: 3000 })
+    await secondTask.getByText('Due Fri, Jan 1').waitFor({ timeout: 3000 })
+    assert.equal(await list.getByText('Alpha').count(), 0)
+    const storedSources = () => page.evaluate(async path =>
+      (await (await import(path)).loadLocalDatabase('browser-login-account')).captureLinks,
+    '/src/lib/local/store.ts') as Promise<import('../src/lib/local/store').LocalDatabase['captureLinks']>
+    assert.deepEqual(await storedSources(), [], 'review suggestions must stay outside the day')
     const storedTitles = () => page.evaluate(async (modulePath) => {
       const store = await import(modulePath)
       const database = await store.loadLocalDatabase('browser-login-account')
@@ -451,6 +495,15 @@ test('the app starts in a Vite development browser without server-only module er
       ['Call Danny', scheduledDate, '10:00'],
       ['Send invoice', scheduledDate, null],
     ])
+    const [call, invoice] = (await storedSources()).map(source => source.context!)
+    assert.deepEqual(call.links.map(link => link.name), ['Daniel', 'Atlas'])
+    assert.deepEqual(invoice.links.map(link => link.name), ['Maya', 'Atlas'])
+    assert.equal(call.links[1].entityId, invoice.links[1].entityId)
+    assert.equal(call.links[0].corrected, true)
+    const { start, length } = call.links[0].evidence
+    assert.equal(spokenText.slice(start, start + length), 'call Danny')
+    assert.equal(invoice.deadline?.date, '2027-01-01')
+    assert.equal(JSON.stringify([call, invoice]).includes('call Danny'), false)
     assert.equal(await page.getByText(/in your calendar\./).count(), 0, 'a calendar write is not claimed without confirmation')
     // Advance past the ten-second calendar confirmation window.
     await page.clock.fastForward(11_000)
@@ -477,6 +530,11 @@ test('the app starts in a Vite development browser without server-only module er
     await detail.getByRole('button', { name: 'Close details' }).click()
     await history.getByRole('button', { name: /^Call Danny/ }).click()
     await detail.getByRole('heading', { name: 'Call Danny' }).waitFor()
+    // Page spacing once overrode the dialog's margins and pinned it under the status bar.
+    const detailBox = (await detail.boundingBox())!
+    const below = 844 - detailBox.y - detailBox.height
+    assert.ok(Math.abs(detailBox.y - below) < 2, `details are not centered: ${detailBox.y} above, ${below} below`)
+    await shot('history-detail')
     await detail.getByRole('button', { name: 'View capture' }).click()
     await detail.getByRole('heading', { name: 'Capture' }).waitFor()
     assert.equal(await detail.getByText('Waiting for calendar').count(), 2)
@@ -536,6 +594,115 @@ test('the app starts in a Vite development browser without server-only module er
     assert.deepEqual(leaks, [])
     await page.getByRole('link', { name: 'Back', exact: true }).click()
     await page.waitForURL('**/app/capture')
+
+    // The same dictation can be approved again with no links at all.
+    await dictation.fill(spokenText)
+    await continueButton.click()
+    await list.getByRole('button', { name: 'Remove Not a task' }).click()
+    // #350: names approved earlier are offered with their source, once per mention.
+    const sameAtlas = list.getByRole('group', { name: 'Is this the same Atlas?' })
+    await sameAtlas.waitFor({ timeout: 3000 })
+    assert.equal(await sameAtlas.count(), 1)
+    await shot('review-known')
+    await sameAtlas.getByRole('button', { name: /“Send invoice”.*Maya/ }).click()
+    await secondTask.getByRole('group', { name: 'Is this the same Maya?' }).getByRole('button', { name: 'No, a different person' }).click()
+    assert.equal(await list.getByRole('group').count(), 2, 'only the two context fieldsets remain')
+    assert.equal(await list.getByRole('button', { name: /Project · seen before.*Atlas/ }).count(), 2)
+    await secondTask.getByRole('button', { name: /Project.*Atlas/ }).click()
+    await secondTask.getByLabel('Project name').fill('Harbor')
+    await firstTask.getByText('Atlas').waitFor({ timeout: 3000 })
+    await secondTask.getByRole('button', { name: /Company.*Alpha/ }).click()
+    await secondTask.getByLabel('Company name').fill('Beta')
+    await secondTask.getByText('Beta').waitFor({ timeout: 3000 })
+    await list.getByRole('button', { name: 'Remove Send invoice' }).click()
+    await firstTask.getByRole('button', { name: 'Remove link to Atlas' }).click()
+    await firstTask.getByRole('button', { name: 'Remove link to Danny' }).click()
+    await page.getByRole('button', { name: 'Add 1 to calendar' }).click()
+    await page.getByRole('button', { name: 'Speak again' }).click()
+    const sources = await storedSources()
+    assert.equal(sources.length, 4)
+    assert.equal(sources[3].context, undefined)
+    assert.notEqual(sources[3].captureId, sources[0].captureId)
+
+    // #351: a question is answered from this device, without AI or a new task.
+    const beforeQuestion = captureAttempts
+    await dictation.fill('What is still open with Nobody?')
+    await continueButton.click()
+    await page.getByText('No saved task is linked to “Nobody”.').waitFor({ timeout: 3000 })
+    await dictation.fill('What is still open with Maya?')
+    await continueButton.click()
+    await page.getByRole('heading', { name: 'Open with Maya' }).waitFor({ timeout: 3000 })
+    const openTasks = page.getByRole('list', { name: 'Open tasks' }).getByRole('listitem')
+    assert.match(await openTasks.nth(0).innerText(), /Send invoice\s+Names Maya/)
+    assert.match(await openTasks.nth(1).innerText(), /Call Danny\s+Through Atlas · linked in “Send invoice”/)
+    assert.equal(captureAttempts, beforeQuestion)
+    assert.equal((await storedSources()).length, 4)
+    await shot('open-work')
+    await page.getByRole('button', { name: 'Mark done: Send invoice' }).click()
+    await page.getByText('Done: Send invoice').waitFor({ timeout: 3000 })
+    await page.waitForFunction(() => document.querySelectorAll('[aria-label="Open tasks"] > li').length === 1)
+    await page.getByRole('button', { name: 'Undo' }).click()
+    await page.waitForFunction(() => document.querySelectorAll('[aria-label="Open tasks"] > li').length === 2)
+    await page.getByRole('link', { name: 'Source: Call Danny' }).click()
+    await detail.getByRole('heading', { name: 'Call Danny' }).waitFor({ timeout: 3000 })
+    await detail.getByRole('button', { name: 'Close details' }).click()
+    // A failed read must never look like nothing is open.
+    const savedDay = await page.evaluate(async path => {
+      const store = await import(path)
+      const day = JSON.stringify(await store.loadLocalDatabase('browser-login-account'))
+      store.setLocalStoreDriver({ ...store.memoryDriver(), read: Promise.reject.bind(Promise, new Error('Unreadable')) })
+      return day
+    }, '/src/lib/local/store.ts')
+    await page.getByRole('link', { name: 'What’s open by name' }).click()
+    await page.getByText('This does not mean nothing is open.').waitFor({ timeout: 3000 })
+    await page.evaluate(async ([path, day]) => {
+      const store = await import(path)
+      store.setLocalStoreDriver(store.memoryDriver(day))
+    }, ['/src/lib/local/store.ts', savedDay])
+    await page.getByRole('button', { name: 'Retry' }).click()
+    await page.getByRole('button', { name: /^Atlas.*2 open/ }).waitFor({ timeout: 3000 })
+    await shot('open-names')
+    await page.getByRole('link', { name: 'Back', exact: true }).click()
+
+    // Words can be thrown away, and brought back if that was a slip.
+    await dictation.fill('Wrong words')
+    await page.getByRole('button', { name: 'Clear text' }).click()
+    assert.equal(await dictation.inputValue(), '')
+    await page.getByRole('button', { name: 'Undo clear' }).click()
+    assert.equal(await dictation.inputValue(), 'Wrong words')
+    await shot('speak-draft')
+    await page.getByRole('button', { name: 'Clear text' }).click()
+
+    // Sending from the recording includes the words that arrive only on stop.
+    await page.evaluate(words => { (window as unknown as { heldSpeech: string }).heldSpeech = words }, spokenText)
+    await page.getByRole('button', { name: 'Speak', exact: true }).click()
+    const sendNow = page.getByRole('button', { name: 'Stop and continue' })
+    await sendNow.waitFor({ timeout: 3000 })
+    await shot('speak-listening')
+    await sendNow.click()
+    await list.getByText('Tomorrow · 10:00').waitFor({ timeout: 5000 })
+    assert.equal((captureRequest as typeof sent).messages[0].content, spokenText)
+    await page.getByRole('button', { name: 'Back to what I said' }).click()
+    await page.getByRole('button', { name: 'Clear text' }).click()
+
+    // Silence is reported, never sent.
+    const attempts = captureAttempts
+    await page.evaluate(() => { (window as unknown as { heldSpeech: string }).heldSpeech = '' })
+    await page.getByRole('button', { name: 'Speak', exact: true }).click()
+    await sendNow.click()
+    await page.getByText('I didn’t hear anything. Try again.').waitFor({ timeout: 3000 })
+    assert.equal(captureAttempts, attempts)
+    // Without a connection the words wait on this device, and are never sent.
+    offline = true
+    await dictation.fill('Offline words')
+    await continueButton.click()
+    await page.getByText(/^No connection\. Your words are still here/).waitFor({ timeout: 5000 })
+    await page.getByRole('link', { name: 'Settings', exact: true }).click()
+    await page.getByRole('link', { name: 'Back', exact: true }).click()
+    assert.equal(await dictation.inputValue(), 'Offline words')
+    assert.equal(captureAttempts, attempts)
+    offline = false
+    await page.getByRole('button', { name: 'Clear text' }).click()
     await page.getByRole('link', { name: 'Settings', exact: true }).click()
     await page.getByRole('link', { name: 'Full Workspace' }).click()
     await page.waitForURL('**/app/today')

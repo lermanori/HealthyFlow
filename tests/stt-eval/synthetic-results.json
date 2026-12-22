@@ -1,0 +1,415 @@
+{
+ "source": "synthetic",
+ "device": null,
+ "session": {},
+ "runs": [
+  {
+   "clip": "he-quote",
+   "engine": "apple",
+   "text": "נפגשתי עם יוסי מאלפא לגבי הפרויקט בהרצליה. הבטחתי לשלוח לו הצעה עד יום חמישי",
+   "finalMs": 300,
+   "cold": true,
+   "memoryMB": null
+  },
+  {
+   "clip": "he-costs",
+   "engine": "apple",
+   "text": "לברר עם דני את עלויות החומרים עד מחר בצהריים",
+   "finalMs": 310,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "he-review",
+   "engine": "apple",
+   "text": "לבדוק את ה-pool Quest של Connect היום בארבע ולעדכן את ריאה",
+   "finalMs": 320,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "he-fix",
+   "engine": "apple",
+   "text": "לקבוע עם ספר ביום שני, בעצם ביום שלישי בעשר",
+   "finalMs": 330,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "he-negative",
+   "engine": "apple",
+   "text": "לא להתקשר לדיאנה היום, רק לשלוח לה הודעה מחר",
+   "finalMs": 340,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "he-number",
+   "engine": "apple",
+   "text": "לשלם לקבלן אלפיים וחמש מאות שקל עד סוף החודש",
+   "finalMs": 350,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "he-travel",
+   "engine": "apple",
+   "text": "לנסוע להורים ביום שישי בשש ולפני זה לקנות נרות",
+   "finalMs": 360,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "he-names",
+   "engine": "apple",
+   "text": "להכיר בין מאיה כהן מבטא לבין רון לוי מהארבור",
+   "finalMs": 370,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "en-quote",
+   "engine": "apple",
+   "text": "I met Maya from Alpha about the Harbor project. I promised to send her the quote by Thursday",
+   "finalMs": 380,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "en-fix",
+   "engine": "apple",
+   "text": "Meet Joe on Monday, actually Tuesday at ten",
+   "finalMs": 390,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "en-negative",
+   "engine": "apple",
+   "text": "Do not call Jane today, email her tomorrow",
+   "finalMs": 400,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "de-quote",
+   "engine": "apple",
+   "text": "Ich habe Jörg Müller von Alpha getroffen und schicke ihm das Angebot bis Donnerstag",
+   "finalMs": 410,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "de-fix",
+   "engine": "apple",
+   "text": "Tim am Montag treffen, nein, am Dienstag um zehn",
+   "finalMs": 420,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "de-negative",
+   "engine": "apple",
+   "text": "Paul heute nicht anrufen, morgen eine Nachricht schicken",
+   "finalMs": 430,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "he-silence",
+   "engine": "apple",
+   "text": "",
+   "finalMs": 440,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "en-silence",
+   "engine": "apple",
+   "text": "",
+   "finalMs": 450,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "de-silence",
+   "engine": "apple",
+   "text": "",
+   "finalMs": 460,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "he-quote",
+   "engine": "whisper-small",
+   "text": "נפגשתי עם יוסי מאלפא לגבי הפרויקט בהרצליה. הבטחתי לשלוח לו הצעה עד יום חמישי",
+   "finalMs": 5500,
+   "cold": true,
+   "memoryMB": null
+  },
+  {
+   "clip": "he-costs",
+   "engine": "whisper-small",
+   "text": "לברר עם דני את עלויות החומרים עד מחר בצהריים",
+   "finalMs": 1510,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "he-review",
+   "engine": "whisper-small",
+   "text": "לבדוק את ה-pull request של Connect היום בארבע ולעדכן את רע",
+   "finalMs": 1520,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "he-fix",
+   "engine": "whisper-small",
+   "text": "לקבוע עם שפר ביום שני, בעצם ביום שלישי בעשר",
+   "finalMs": 1530,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "he-negative",
+   "engine": "whisper-small",
+   "text": "לא להתקשר לדיאנה היום, רק לשלוח לה הודעה מחר",
+   "finalMs": 1540,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "he-number",
+   "engine": "whisper-small",
+   "text": "לשלם לקבלן אלפיים וחמש מאות שקל עד סוף החודש",
+   "finalMs": 1550,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "he-travel",
+   "engine": "whisper-small",
+   "text": "לנסוע להורים ביום שישי בשש ולפני זה לקנות נרות",
+   "finalMs": 1560,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "he-names",
+   "engine": "whisper-small",
+   "text": "להכיר בין מאיה כהן מבטא לבין רון לוי מהארבור",
+   "finalMs": 1570,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "en-quote",
+   "engine": "whisper-small",
+   "text": "I met Maya from Alpha about the Harbor project. I promised to send her the quote by Thursday",
+   "finalMs": 1580,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "en-fix",
+   "engine": "whisper-small",
+   "text": "Meet Joe on Monday, actually Tuesday at ten",
+   "finalMs": 1590,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "en-negative",
+   "engine": "whisper-small",
+   "text": "Do not call Jane today, email her tomorrow",
+   "finalMs": 1600,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "de-quote",
+   "engine": "whisper-small",
+   "text": "Ich habe Jörg Müller von Alpha getroffen und schicke ihm das Angebot bis Donnerstag",
+   "finalMs": 1610,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "de-fix",
+   "engine": "whisper-small",
+   "text": "Tim am Montag treffen, nein, am Dienstag um zehn",
+   "finalMs": 1620,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "de-negative",
+   "engine": "whisper-small",
+   "text": "Paul heute nicht anrufen, morgen eine Nachricht schicken",
+   "finalMs": 1630,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "he-silence",
+   "engine": "whisper-small",
+   "text": "",
+   "finalMs": 1640,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "en-silence",
+   "engine": "whisper-small",
+   "text": "",
+   "finalMs": 1650,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "de-silence",
+   "engine": "whisper-small",
+   "text": "",
+   "finalMs": 1660,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "he-quote",
+   "engine": "whisper-base",
+   "text": "נפגשתי עם יוסי מהלפה לגבי הפרויקט בהרצליה. הבטחתי לשלוח לו הצעה עד יום חמישי",
+   "finalMs": 4700,
+   "cold": true,
+   "memoryMB": null
+  },
+  {
+   "clip": "he-costs",
+   "engine": "whisper-base",
+   "text": "לברר עם דני את עלויות החומרים עד מחר בצהריים",
+   "finalMs": 710,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "he-review",
+   "engine": "whisper-base",
+   "text": "לבדוק את ה-pull request של Connect היום בארבע ולעדכן את רע",
+   "finalMs": 720,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "he-fix",
+   "engine": "whisper-base",
+   "text": "לקבוע עם שפר ביום שני, בעצם ביום שלישי בעשר",
+   "finalMs": 730,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "he-negative",
+   "engine": "whisper-base",
+   "text": "לא להתקשר לדיאנה היום, רק לשלוח לה הודעה מחר",
+   "finalMs": 740,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "he-number",
+   "engine": "whisper-base",
+   "text": "לשלם לקבלן אלפיים וחמש מאות שקל עד סוף החודש",
+   "finalMs": 750,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "he-travel",
+   "engine": "whisper-base",
+   "text": "לנסוע להורים ביום שישי בשש ולפני זה לקנות נרות",
+   "finalMs": 760,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "he-names",
+   "engine": "whisper-base",
+   "text": "להכיר בין מאיה כהן מבטא לבין רון לוי מהארבור",
+   "finalMs": 770,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "en-quote",
+   "engine": "whisper-base",
+   "text": "I met Maya from Alpha about the Harbor project. I promised to send her the quote by Thursday",
+   "finalMs": 780,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "en-fix",
+   "engine": "whisper-base",
+   "text": "Meet Joe on Monday, actually Tuesday at ten",
+   "finalMs": 790,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "en-negative",
+   "engine": "whisper-base",
+   "text": "Do not call Jane today, email her tomorrow",
+   "finalMs": 800,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "de-quote",
+   "engine": "whisper-base",
+   "text": "Ich habe Jork Müller von Alpha getroffen und schicke ihm das Angebot bis Donnerstag",
+   "finalMs": 810,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "de-fix",
+   "engine": "whisper-base",
+   "text": "Tim am Montag treffen, nein, am Dienstag um zehn",
+   "finalMs": 820,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "de-negative",
+   "engine": "whisper-base",
+   "text": "Paul heute nicht anrufen, morgen eine Nachricht schicken",
+   "finalMs": 830,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "he-silence",
+   "engine": "whisper-base",
+   "text": "תודה",
+   "finalMs": 840,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "en-silence",
+   "engine": "whisper-base",
+   "text": "",
+   "finalMs": 850,
+   "cold": false,
+   "memoryMB": null
+  },
+  {
+   "clip": "de-silence",
+   "engine": "whisper-base",
+   "text": "",
+   "finalMs": 860,
+   "cold": false,
+   "memoryMB": null
+  }
+ ]
+}

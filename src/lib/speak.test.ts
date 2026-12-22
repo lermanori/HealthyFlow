@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { newSpeakCapture, loadSpeakReview, nextFreeSlot, saveReviewedTasks, storeSpeakReview, type SpeakRow } from './speak'
+import { reviewContexts, newSpeakCapture, loadSpeakReview, nextFreeSlot, saveReviewedTasks, storeSpeakReview, type SpeakRow } from './speak'
 
 const now = new Date('2026-12-14T10:05:00')
 
@@ -119,4 +119,42 @@ test('a full day moves the suggestion to the next day', () => {
 
 test('no free time is reported, not invented', () => {
   assert.equal(nextFreeSlot(new Map([['2026-12-14', [{ start: 0, end: 24 * 60 }]]]), now), null)
+})
+
+test('context belongs to an identified review and same-name mentions remain distinct', () => {
+  const storage = memoryStorage()
+  const draft = 'Ask Alex and call Alex'
+  const person = { kind: 'person', name: 'Alex', evidence: 'Alex' } as const
+  const contexts = reviewContexts({
+    speaker: 'self', mentions: [person, person],
+    actions: ['Ask Alex', 'call Alex'].map((evidence, mentionIndex) => ({
+      deadline: null, links: [{ role: 'contact', mentionIndex, evidence, reason: evidence }],
+    })),
+  }, draft)
+  assert.notEqual(contexts[0].links[0].entityId, contexts[1].links[0].entityId)
+  assert.deepEqual(contexts.map(action => action.links[0].mention.start),
+    [draft.indexOf('Alex'), draft.lastIndexOf('Alex')])
+  const rows = contexts.map((context, i) => ({ ...row(String(i), 'Call'), context }))
+  const review = { ...newSpeakCapture('u'), draft, rows }
+  storeSpeakReview(storage, 'u', review)
+  assert.deepEqual(loadSpeakReview(storage, 'u'), review)
+  storage.setItem('healthyflow:speak-review:other', JSON.stringify(review))
+  assert.equal(loadSpeakReview(storage, 'other'), null)
+  storage.setItem('healthyflow:speak-review:other', JSON.stringify({ draft, rows }))
+  assert.equal(loadSpeakReview(storage, 'other')?.rows[0].context, undefined)
+})
+
+test('a repeated name points at its own place even when the quotes are identical or out of order', () => {
+  const draft = 'Alex pays, then Alex signs'
+  const person = { kind: 'person', name: 'Alex', evidence: 'Alex' } as const
+  const starts = (quotes: string[]) => reviewContexts({
+    speaker: 'self', mentions: quotes.map(() => person),
+    actions: quotes.map((evidence, mentionIndex) => ({
+      deadline: null, links: [{ role: 'contact', mentionIndex, evidence, reason: evidence }],
+    })),
+  }, draft).map(({ links: [link] }) => [link.mention.start, link.evidence.start])
+  assert.deepEqual(starts(['Alex', 'Alex']), [[0, 0], [16, 16]])
+  assert.deepEqual(starts(['Alex signs', 'Alex pays']), [[16, 16], [0, 0]])
+  // More mentions than occurrences still resolve to words that were said.
+  assert.deepEqual(starts(['Alex', 'Alex', 'Alex']), [[0, 0], [16, 16], [0, 0]])
 })

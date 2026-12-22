@@ -145,3 +145,29 @@ test('denial, retry of just the failed row, reconnect and a lost calendar reply 
   assert.deepEqual(attempts, [...ids, ids[0]])
   assert.deepEqual([...events.keys()], ids)
 })
+
+test('only confirmed links survive a restart, together with the task and outside sync', async () => {
+  const evidence = { start: 2, length: 4 }
+  const link = {
+    entityId: newSpeakCapture(owner).captureId, kind: 'person', role: 'contact',
+    name: 'Local contact', corrected: true, mention: evidence, evidence,
+  } as const
+  const context = { confirmed: true as const, links: [link], deadline: null }
+  const approved = { ...source('a'), context }
+  for (const invalid of [
+    { ...context, confirmed: false },
+    { ...context, links: [{ ...link, evidence: undefined }] },
+    { ...context, links: [{ ...link, name: '  ' }] },
+  ]) {
+    await assert.rejects(createLocalTask(owner, input, { ...approved, context: invalid } as typeof approved))
+  }
+  await assert.rejects(createLocalTask('other', input, approved))
+  assert.equal(writes, 0)
+  const task = await createLocalTask(owner, input, approved)
+  resetLocalStore()
+  assert.equal(await save(row('a')), task.id)
+  const day = await loadLocalDatabase(owner)
+  assert.equal(writes, 1)
+  assert.deepEqual(day.captureLinks[0].context, context)
+  assert.ok(!JSON.stringify([day.tasks, collectDelta(day)]).includes(link.name))
+})

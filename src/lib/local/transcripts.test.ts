@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { Directory, type Filesystem } from '@capacitor/filesystem'
 import { newSpeakCapture } from '../speak'
-import { memoryDriver } from './store'
-import { transcriptStore } from './transcripts'
+import { filesystemDriver, memoryDriver } from './store'
+import { transcriptDriver, transcriptStore } from './transcripts'
 
 const text = 'Private words שלא נכנסים למשימה'
 const capture = newSpeakCapture('guest')
@@ -64,4 +65,39 @@ test('deleting an account also erases a write already queued for that account', 
   await Promise.all([store.keep({ ...capture, draft: text }), store.erase(capture.owner)])
   assert.equal(await store.has(capture.owner), false)
   assert.deepEqual(await disk.list(), [])
+})
+
+test('on iPhone the folder does not exist until the first transcript, and only that counts as empty', async () => {
+  const saved = new Map<string, string>()
+  let folder = false
+  let code = 'OS-PLUG-FILE-0008'
+  // The native plugin's contract: a missing folder rejects both listing and a
+  // write that did not ask for it to be created.
+  const files = {
+    readdir: async () => {
+      if (!folder) throw Object.assign(new Error('readdir failed'), { code })
+      return { files: [...saved.keys()].map(name => ({ name })) }
+    },
+    writeFile: async ({ path, data, recursive }: { path: string; data: string; recursive?: boolean }) => {
+      if (!folder && !recursive) throw new Error('Missing parent directory')
+      folder = true
+      saved.set(path, data)
+      return { uri: path }
+    },
+    readFile: async ({ path }: { path: string }) => ({ data: saved.get(path)! }),
+    deleteFile: async ({ path }: { path: string }) => { saved.delete(path) },
+  } as unknown as typeof Filesystem
+  const store = transcriptStore(transcriptDriver(files))
+  assert.equal(await store.sweep(), null)
+  assert.equal(await store.has(capture.owner), false)
+  await store.erase(capture.owner)
+  code = 'OS-PLUG-FILE-0013'
+  await assert.rejects(store.sweep(), /readdir failed/, 'any other failure must still surface')
+  code = 'OS-PLUG-FILE-0008'
+  // The day is the only copy. A missing folder there is a failure, never an empty day.
+  await assert.rejects(filesystemDriver(Directory.Data, () => true, { files }).list(), /readdir failed/)
+  await store.keep({ ...capture, draft: text })
+  assert.equal(await store.read(capture), text)
+  await store.erase(capture.owner)
+  assert.equal(await store.has(capture.owner), false)
 })

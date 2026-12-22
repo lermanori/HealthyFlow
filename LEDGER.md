@@ -1,3 +1,9 @@
+### 2026-12-22 17:20 — `feat/healthyflow-1.5.0`
+
+The remaining 1.5.0 cards are in (#349–#352, #354–#356). Speak now offers editable people, companies, projects and deadlines per task, asks before connecting a name to an earlier one, and answers "what is still open with …" from the device alone. Drafts, transcripts and the widget follow or leave with their owner, draft text can be cleared, and a recording can be sent in one tap. Whisper exists only in a separately generated test project. All 569 frontend and 1,079 offline backend tests passed along with both typechecks, lint and the web build. Physical iPhone checks, real Whisper transcription and paid extraction quality remain unverified.
+
+---
+
 ### 2026-12-22 12:24 — `feat/healthyflow-1.5.0`
 
 Opting into `extractContext` on a consented `captureTasks` request now returns task proposals with quoted links and independent deadlines (#348). The server validates the whole proposal before billing settles, keeps it out of pending-action storage and limits error diagnostics to safe codes. Existing clients keep the task-only flow until review controls arrive in #349. Both typechecks, the web build, 539 frontend tests and 1,079 offline backend tests passed, with live model quality still unmeasured.

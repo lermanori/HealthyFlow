@@ -18,7 +18,7 @@ export type HistoryState = { calendarState: CalendarState; captureId?: string }
 
 // A source is trustworthy only when both ends of the saved link are unique.
 // A damaged link must never hide a task or attach it to the wrong capture.
-function verifiedSources(links: LocalDatabase['captureLinks']) {
+export function verifiedSources(links: LocalDatabase['captureLinks']) {
   const tasks = new Map<string, number>()
   const rows = new Map<string, number>()
   const rowKey = (link: typeof links[number]) => link.captureId + ':' + link.rowId

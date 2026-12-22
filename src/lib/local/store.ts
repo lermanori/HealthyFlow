@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem'
+import CaptureContracts from '../../../backend/src/capture-schema'
 import TaskContracts from '../../../backend/src/task-contracts'
 import GoalContracts from '../../../backend/src/goals-schema'
 
@@ -151,12 +152,39 @@ const DatedHealthRecordSchema = HealthRecordSchema.extend({
   date: z.string().min(1),
 })
 
+// Evidence points into the trimmed dictation (UTF-16 offsets). Never copy
+// quotes or model explanations into the day, even for very short dictations.
+const EvidenceSpan = z.strictObject({ start: z.int().nonnegative(), length: z.int().min(1).max(240) })
+const Mention = CaptureContracts.CaptureContextSchema.shape.mentions.element
+const Action = CaptureContracts.CaptureContextSchema.shape.actions.element
+const Association = z.strictObject({
+  entityId: z.uuid(),
+  kind: Mention.shape.kind,
+  name: Mention.shape.name,
+  role: Action.shape.links.element.shape.role,
+  corrected: z.boolean(),
+  mention: EvidenceSpan,
+  evidence: EvidenceSpan,
+})
+const ConfirmedContext = z.strictObject({
+  confirmed: z.literal(true),
+  links: z.array(Association).max(30),
+  deadline: Action.shape.deadline.unwrap().extend({ evidence: EvidenceSpan }).nullable(),
+})
+
+// Drafts may contain an unfinished edit. They cannot pass as confirmed links.
+export const ReviewContextSchema = ConfirmedContext.omit({ confirmed: true }).extend({
+  // `separate` records the answer "not the one from before", so it is asked once.
+  links: z.array(Association.extend({ name: z.string().max(120), separate: z.literal(true).optional() })).max(30),
+})
+
 // The owner is the document's userId. Keep these links off Task rows so
 // collectDelta never sends capture or review identifiers to the server.
 export const CaptureSourceSchema = z.object({
   owner: z.string().min(1),
   captureId: z.uuid(),
   rowId: z.string().trim().min(1),
+  context: ConfirmedContext.optional(),
 })
 export type CaptureSource = z.infer<typeof CaptureSourceSchema>
 const CaptureLinkSchema = CaptureSourceSchema.omit({ owner: true }).extend({ taskId: z.uuid() })
@@ -271,14 +299,30 @@ export type LocalStoreDriver = {
 const isDayDocument = (name: string) =>
   name === LEGACY_DOCUMENT_NAME || (name.startsWith('healthyflow-day-') && name.endsWith('.json'))
 
-export function filesystemDriver(directory: Directory, matches: (name: string) => boolean): LocalStoreDriver {
+// The Filesystem plugin's code for "no such file or directory".
+const NOT_FOUND = 'OS-PLUG-FILE-0008'
+
+/** `createFolder` is for a folder that may not exist yet: it then lists as
+ * empty and the first write creates it. Every other failure still throws. */
+export function filesystemDriver(
+  directory: Directory,
+  matches: (name: string) => boolean,
+  { files = Filesystem, createFolder = false }: { files?: typeof Filesystem; createFolder?: boolean } = {},
+): LocalStoreDriver {
+  async function names() {
+    try {
+      return (await files.readdir({ path: '', directory })).files.map((entry) => entry.name)
+    } catch (error) {
+      if (createFolder && (error as { code?: unknown } | null)?.code === NOT_FOUND) return []
+      throw error
+    }
+  }
   return {
     read: async (name) => {
       // Existence is checked by listing the directory rather than by catching the
       // read error, so "no document yet" is never confused with "the read broke".
-      const listing = await Filesystem.readdir({ path: '', directory })
-      if (!listing.files.some((entry) => entry.name === name)) return null
-      const file = await Filesystem.readFile({
+      if (!(await names()).includes(name)) return null
+      const file = await files.readFile({
         path: name,
         directory,
         encoding: Encoding.UTF8,
@@ -286,21 +330,20 @@ export function filesystemDriver(directory: Directory, matches: (name: string) =
       return typeof file.data === 'string' ? file.data : await file.data.text()
     },
     write: async (name, contents) => {
-      await Filesystem.writeFile({
+      await files.writeFile({
         path: name,
         directory,
         encoding: Encoding.UTF8,
         data: contents,
+        recursive: createFolder,
       })
     },
     remove: async (name) => {
-      const listing = await Filesystem.readdir({ path: '', directory })
-      if (!listing.files.some((entry) => entry.name === name)) return
-      await Filesystem.deleteFile({ path: name, directory })
+      if (!(await names()).includes(name)) return
+      await files.deleteFile({ path: name, directory })
     },
     list: async () => {
-      const listing = await Filesystem.readdir({ path: '', directory })
-      return listing.files.map((entry) => entry.name).filter(matches)
+      return (await names()).filter(matches)
     },
   }
 }

@@ -2,7 +2,7 @@ import { createContext, useContext, useState, useEffect, ReactNode } from 'react
 import { useQueryClient } from '@tanstack/react-query'
 import { accountService, authService } from '../services/api'
 import { transcripts } from '../lib/local/transcripts'
-import { storeSpeakReview } from '../lib/speak'
+import { adoptSpeakReview, storeSpeakReview } from '../lib/speak'
 import { analytics } from '../lib/analytics'
 import { connectPurchases } from '../lib/purchases'
 import {
@@ -26,7 +26,7 @@ import {
   detachNativePushToken,
   syncNativePushToken,
 } from '../lib/push'
-import { clearTodayWidget } from '../lib/widget'
+import { clearTodayWidget, clearWidgetForNewOwner } from '../lib/widget'
 import { isNativeIOS } from '../lib/native'
 import {
   clearLocalDay,
@@ -225,6 +225,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // signing in from a guest session left the previous one cached, and reopening
     // offline came back as whoever you used to be. Every path funnels through
     // `adoptUser`, so putting it here makes forgetting impossible.
+    void clearWidgetForNewOwner(readRememberedSessionUser()?.id ?? null, userData?.id ?? null).catch((error) => {
+      console.error('[widget] could not clear Today widget for a new owner:', error)
+    })
     if (userData) rememberSessionUser(userData)
     else forgetSessionUser()
     setLocalDayUser(holdsLocalDay(userData) ? userData!.id : null, userData?.email ?? null)
@@ -561,6 +564,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // is still themselves, with their day where it was. The guest's own document
     // is retired in the same call, once the account's is safely stored.
     await replaceLocalDay(adopted, user?.id ?? null)
+    if (user) {
+      const keep = choice === 'keep_both'
+      try {
+        adoptSpeakReview(localStorage, user.id, session.user.id, keep)
+      } catch {
+        toast.error(keep ? 'Your unfinished draft could not be moved.' : 'Could not erase the local draft.')
+      }
+      await transcripts.handOver(user.id, session.user.id, keep).catch(() =>
+        toast.error(keep ? 'Saved transcripts could not be moved.' : 'Could not erase local transcripts.'))
+    }
 
     queryClient.clear()
     clearDemoState()

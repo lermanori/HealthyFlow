@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, X } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { CAPTURE_HISTORY_DAYS, groupCaptureHistory, type CalendarState } from '../lib/captureHistory'
 import { deviceCalendarService } from '../lib/deviceCalendar'
@@ -181,7 +181,8 @@ export default function CaptureHistoryPage() {
 
 function HistorySession({ owner }: { owner: string }) {
   const queryClient = useQueryClient()
-  const [selection, setSelection] = useState<Selection | null>(null)
+  const opened = useLocation().state as (Selection & { owner: string }) | null
+  const [selection, setSelection] = useState<Selection | null>(opened?.owner === owner ? opened : null)
   const [editing, setEditing] = useState<Task | null>(null)
   function checkOwner() {
     if (readRememberedSessionUser()?.id !== owner) throw new Error('History session closed')
@@ -242,6 +243,7 @@ function HistorySession({ owner }: { owner: string }) {
   const needsAccess = isNativeIOS && waiting > 0 && Boolean(status) && status !== 'full_access'
 
   return (
+    <>
     <section className="mx-auto max-w-lg space-y-4 px-5 py-2" aria-labelledby="history-heading">
       <Link to="/capture" className="-ml-1 inline-flex min-h-11 items-center gap-1 text-sm font-medium text-accent">
         <ChevronLeft className="h-4 w-4" aria-hidden="true" /> Back
@@ -249,6 +251,7 @@ function HistorySession({ owner }: { owner: string }) {
       <header className="space-y-1">
         <h1 id="history-heading" className="text-3xl font-semibold tracking-tight text-ink">History</h1>
         <p className="text-sm text-ink-muted">What you added in the last {CAPTURE_HISTORY_DAYS} days.</p>
+        <Link to="/open" className="inline-flex min-h-11 items-center text-sm font-medium text-accent">What’s open by name</Link>
         <TranscriptControl owner={owner} />
       </header>
 
@@ -297,17 +300,18 @@ function HistorySession({ owner }: { owner: string }) {
           </li>
         ))}
       </ul>
-
-      {selection && selected && (!selection.taskId || task) && (
-        <HistoryDetails owner={owner} captureId={selection.captureId} key={task?.id ?? selection.captureId} entries={selected.entries} task={task}
-          onSelect={entry => setSelection({ captureId: selection.captureId, taskId: entry?.id })}
-          onSchedule={openSchedule} onClose={() => setSelection(null)} />
-      )}
-      {editing && (
-        <ScheduleSheet task={editing} pending={schedule.isPending} failed={schedule.isError}
-          onClose={() => setEditing(null)} onSave={(selection) => schedule.mutate({ task: editing, ...selection })} />
-      )}
     </section>
+    {/* Outside the section: its vertical spacing would override the dialogs' margins. */}
+    {selection && selected && (!selection.taskId || task) && (
+      <HistoryDetails owner={owner} captureId={selection.captureId} key={task?.id ?? selection.captureId} entries={selected.entries} task={task}
+        onSelect={entry => setSelection({ captureId: selection.captureId, taskId: entry?.id })}
+        onSchedule={openSchedule} onClose={() => setSelection(null)} />
+    )}
+    {editing && (
+      <ScheduleSheet task={editing} pending={schedule.isPending} failed={schedule.isError}
+        onClose={() => setEditing(null)} onSave={(selection) => schedule.mutate({ task: editing, ...selection })} />
+    )}
+    </>
   )
 }
 

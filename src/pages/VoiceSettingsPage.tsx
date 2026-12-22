@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CalendarDays, ChevronLeft, ChevronRight, Mic, ShieldCheck, Sparkles } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
@@ -10,6 +10,10 @@ import PaywallSheet from '../components/PaywallSheet'
 import { useCredits } from '../hooks/useCredits'
 import { purchasesAvailable } from '../lib/purchases'
 import { CALENDAR_INBOX_QUERY_KEY, DAY_SUMMARY_QUERY_KEY } from '../services/api'
+
+// Both conditions are build constants, so other builds drop the panel entirely.
+const WhisperTestPanel = import.meta.env.DEV && import.meta.env.VITE_TEST_NATIVE_SPEECH === 'true'
+  ? lazy(() => import('../components/WhisperTestPanel')) : null
 
 export default function VoiceSettingsPage() {
   const { user, isGuest, isDemoSession, logout } = useAuth()
@@ -126,6 +130,8 @@ export default function VoiceSettingsPage() {
           {DICTATION_LANGUAGES.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
         </select>
       </label>
+
+      {WhisperTestPanel && isNativeIOS && <Suspense fallback={null}><WhisperTestPanel /></Suspense>}
 
       {purchasesAvailable && (
         <section className="flex items-center gap-3 rounded-2xl border border-line bg-card p-4" aria-labelledby="premium-heading">

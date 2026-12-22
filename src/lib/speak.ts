@@ -1,7 +1,70 @@
 import { addDays, format, parseISO } from 'date-fns'
 import { z } from 'zod'
 import TaskContracts from '../../backend/src/task-contracts'
-import { localId } from './local/store'
+import type { CaptureContext } from '../../backend/src/capture-schema'
+import { localId, ReviewContextSchema, type CaptureSource } from './local/store'
+
+export type ReviewContext = z.infer<typeof ReviewContextSchema>
+
+/** Called after captureReplySchema has verified the quotes and indices.
+ * Only a shared mention in this reply can share an ID, never a matching name. */
+export function reviewContexts(context: CaptureContext, dictation: string): ReviewContext[] {
+  const ids = context.mentions.map(() => localId())
+  const span = (quote: string, start = dictation.indexOf(quote)) => ({ start, length: quote.length })
+  // Two people can share a name. The action's quote tells them apart, and
+  // two mentions never claim the same place while another occurrence is free.
+  const taken = new Set<number>()
+  const mentions = context.mentions.map(({ evidence: name }, index) => {
+    const clause = context.actions.flatMap(action => action.links)
+      .find(link => link.mentionIndex === index && link.evidence.includes(name))?.evidence ?? name
+    let start = dictation.indexOf(clause) + clause.indexOf(name)
+    if (taken.has(start)) {
+      start = 0
+      while (taken.has(dictation.indexOf(name, start))) start = dictation.indexOf(name, start) + 1
+      start = dictation.indexOf(name, start)
+      if (start < 0) start = dictation.indexOf(name)
+    }
+    taken.add(start)
+    return span(name, start)
+  })
+  const linkSpan = (quote: string, mentionIndex: number) => {
+    const offset = quote.indexOf(context.mentions[mentionIndex].evidence)
+    const start = mentions[mentionIndex].start - offset
+    return offset >= 0 && start >= 0 && dictation.startsWith(quote, start) ? span(quote, start) : span(quote)
+  }
+  return context.actions.map(({ links, deadline }) => ({
+    links: links.map(({ mentionIndex, role, evidence }) => {
+      const mention = context.mentions[mentionIndex]
+      return {
+        entityId: ids[mentionIndex], kind: mention.kind, name: mention.name, role,
+        corrected: false, mention: mentions[mentionIndex], evidence: linkSpan(evidence, mentionIndex),
+      }
+    }),
+    deadline: deadline && { ...deadline, evidence: span(deadline.evidence) },
+  }))
+}
+
+export function confirmedContext(context?: ReviewContext): CaptureSource['context'] {
+  if (!context) return
+  const links = context.links.filter(link => link.name.trim()).map(({ separate: _asked, ...link }) => link)
+  if (!links.length && !context.deadline) return
+  return { confirmed: true, links, deadline: context.deadline }
+}
+
+/** The answer to "is this the one from before?". It holds for every task in the
+ * review that shares the mention; a link renamed on one task has its own ID. */
+export function resolveContext(rows: SpeakRow[], entityId: string, knownId: string | null): SpeakRow[] {
+  const next = knownId ?? localId()
+  return rows.map(row => !row.context || row.savedId ? row : {
+    ...row,
+    context: {
+      ...row.context,
+      links: row.context.links.map(({ separate: _asked, ...link }) => link.entityId !== entityId
+        ? (_asked ? { ...link, separate: _asked } : link)
+        : { ...link, entityId: next, ...(knownId ? {} : { separate: true as const }) }),
+    },
+  })
+}
 
 /** One task on the Speak review list. `savedId` is set once HealthyFlow holds it. */
 export type SpeakRow = z.infer<typeof SpeakRowSchema>
@@ -40,11 +103,17 @@ const SpeakRowSchema = z.object({
   category: TaskContracts.CategorySchema,
   duration: z.number().optional(),
   suggested: z.boolean(),
+  context: ReviewContextSchema.optional(),
   savedId: z.string().trim().min(1).optional(),
   error: z.string().optional(),
 })
-const LegacyReviewSchema = z.strictObject({ draft: z.string(), rows: z.array(SpeakRowSchema) })
+// Identity-free drafts predate context. Never transfer links from one into
+// the account named only by a storage key.
+const LegacyReviewSchema = z.strictObject({
+  draft: z.string(), rows: z.array(SpeakRowSchema.omit({ context: true })),
+})
 const SpeakReviewSchema = LegacyReviewSchema.extend({
+  rows: z.array(SpeakRowSchema),
   captureId: z.uuid(),
   owner: z.string().min(1),
   timezone: z.string().min(1).refine((timeZone) => {
@@ -95,6 +164,15 @@ export function loadSpeakReview(storage: ReviewStorage, userId: string): SpeakRe
   }
   storeSpeakReview(storage, userId, upgraded)
   return upgraded
+}
+
+/** A Guest signing in takes their draft along, or leaves it erased with the
+ * day they discarded. The account's own draft always wins. */
+export function adoptSpeakReview(storage: ReviewStorage, from: string, to: string, keep: boolean) {
+  if (from === to) return
+  const review = keep && !storage.getItem(reviewKey(to)) ? loadSpeakReview(storage, from) : null
+  if (review) storeSpeakReview(storage, to, { ...review, owner: to })
+  storeSpeakReview(storage, from, null)
 }
 
 export const SLOT_MINUTES = 30
