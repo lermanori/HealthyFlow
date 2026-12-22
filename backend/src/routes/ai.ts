@@ -1,3 +1,4 @@
+import { captureReplySchema } from '../capture-schema'
 import { captureTasksPrompt } from '../capture-prompt'
 import express from 'express'
 import { z } from 'zod'
@@ -685,7 +686,15 @@ router.post('/chat', authenticateToken, async (req: AuthRequest, res) => {
     .map((event) => (event.result as { pendingAction?: unknown })?.pendingAction)
     .filter(Boolean)
 
-  res.json({ ...result.value, pendingActions })
+  const reply = { ...result.value, pendingActions }
+  if (captureTasks && (pendingActions.length !== result.value.toolEvents.length
+    || !captureReplySchema(parsed.data.messages[0].content).safeParse(reply).success)) {
+    return res.status(502).json({
+      code: 'invalid_capture_reply',
+      error: 'Could not verify the tasks. Check your words and try again.',
+    })
+  }
+  res.json(reply)
 })
 
 const ConfirmBody = z.object({

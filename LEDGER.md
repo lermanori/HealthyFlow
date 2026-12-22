@@ -1,3 +1,9 @@
+### 2026-12-22 12:10 — `feat/healthyflow-1.5.0`
+
+Speak and the capture route now validate task lists against a shared Zod contract with optional mentions, roles, quoted evidence and deadlines separate from scheduling (#347). Invalid proposals leave the draft available for retry, including after a browser reload and sign-in. Legacy task replies remain supported, and context generation awaits #348. Both typechecks, the web build, 539 frontend tests and 1,064 offline backend tests passed.
+
+---
+
 ### 2026-12-22 12:01 — `feat/healthyflow-1.5.0`
 
 Speak clears draft text before saving tasks and offers per-capture local retention for 30 days (#346). History can erase one or all saved transcripts independently of tasks, and expiry runs across owners on startup and resume. The iOS bridge and AI tool diagnostics no longer log payloads. All 539 frontend and 1,042 non-live backend tests passed along with both typechecks and the web build, with physical iPhone verification pending.

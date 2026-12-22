@@ -43,7 +43,7 @@ import {
 } from './daily-context'
 import { TalkDailyContextSchema } from './daily-context-schema'
 import { type AssistantContext } from './settings-schema'
-import { CapabilityItemSchema, CategorySchema } from './task-contracts'
+import { AddTaskInput, CapabilityItemSchema, CategorySchema } from './task-contracts'
 import {
   GoalContext,
   GoalContextTextSchema,
@@ -87,7 +87,7 @@ const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/
 type LimitInputValue = z.infer<typeof LimitInput>
 type RecentLimitInputValue = z.infer<typeof RecentLimitInput>
 
-const RequestId = z.string().trim().min(1).max(120).optional()
+const RequestId = AddTaskInput.shape.requestId
 const MutationResultFields = { duplicated: z.boolean().optional() }
 const TaskOutput = z.object({ item: CapabilityItemSchema, ...MutationResultFields })
 
@@ -111,18 +111,6 @@ const WeightEntrySchema = z.object({
   weightKg: z.number().positive(),
   createdAt: z.string().nullable(),
   updatedAt: z.string().nullable(),
-})
-
-const AddTaskInput = z.object({
-  title: z.string().trim().min(1).max(200),
-  category: CategorySchema.default('personal'),
-  duration: z.number().int().positive().optional()
-    .describe('Estimated minutes only when the user supplied or clearly implied a duration; otherwise omit it.'),
-  startTime: z.string().regex(TIME_RE).nullable().optional(),
-  calendarRequested: z.literal(true).optional(),
-  scheduledDate: z.string().regex(DATE_RE).nullable().optional()
-    .describe("The user's local calendar date (YYYY-MM-DD). Omit it for today; never guess today's date. Past dates are refused."),
-  requestId: RequestId,
 })
 
 const AddHabitInput = z.object({

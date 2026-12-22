@@ -63,6 +63,7 @@ import AdminUserContracts, {
   type AdminUserDeletionResult,
   type ManagedUser,
 } from '../../backend/src/admin-user-contracts'
+import type { CaptureContext } from '../../backend/src/capture-schema'
 import type { WorkoutPlanTalkHandoff } from '../../backend/src/talk-handoff-schema'
 import type { CaptureSource } from '../lib/local/store'
 import type { SyncDelta, SyncIncoming } from '../lib/local/sync'
@@ -960,6 +961,7 @@ export interface AssistantToolEvent {
 }
 
 export interface AssistantChatResponse {
+  captureContext?: CaptureContext
   message: string
   toolEvents: AssistantToolEvent[]
   pendingActions: AssistantPendingAction[]

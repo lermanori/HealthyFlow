@@ -9,6 +9,18 @@ export const CategorySchema = z.enum([
   'nutrition',
 ])
 
+export const AddTaskInput = z.object({
+  title: z.string().trim().min(1).max(200),
+  category: CategorySchema.default('personal'),
+  duration: z.number().int().positive().optional()
+    .describe('Estimated minutes only when the user supplied or clearly implied a duration; otherwise omit it.'),
+  startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable().optional(),
+  calendarRequested: z.literal(true).optional(),
+  scheduledDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional()
+    .describe("The user's local calendar date (YYYY-MM-DD). Omit it for today; never guess today's date. Past dates are refused."),
+  requestId: z.string().trim().min(1).max(120).optional(),
+})
+
 export const ItemTypeSchema = z.enum(['task', 'habit', 'grocery', 'meal', 'workout'])
 
 // Bounded Item shape exposed by the capability layer. It deliberately mirrors

@@ -4,6 +4,7 @@ import { format } from 'date-fns'
 import { ArrowRight, CalendarCheck, Check, History as HistoryIcon, Loader2, Mic, Settings, Square, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { Link } from 'react-router-dom'
+import { captureReplySchema } from '../../backend/src/capture-schema'
 import { useAuth } from '../context/AuthContext'
 import AiConsentDialog from '../components/AiConsentDialog'
 import PaywallSheet from '../components/PaywallSheet'
@@ -41,7 +42,6 @@ import {
   DAY_SUMMARY_QUERY_KEY,
   taskService,
   type AiConsentStatus,
-  type Task,
 } from '../services/api'
 
 const MODEL = 'gpt-5.4-mini'
@@ -56,21 +56,19 @@ function errorText(error: unknown, fallback: string) {
   return response?.data?.error ?? (error instanceof Error ? error.message : fallback)
 }
 
-const text = (value: unknown) => typeof value === 'string' ? value.trim() : ''
-
-function rowsFrom(actions: Array<{ id: string; capability: string; args: Record<string, unknown> }>): Row[] {
-  return actions.filter((action) => action.capability === 'add_task').map(({ args }) => {
-    const time = text(args.startTime).slice(0, 5)
-    return {
-      id: localId(),
-      title: text(args.title),
-      date: text(args.scheduledDate) || (time ? format(new Date(), 'yyyy-MM-dd') : ''),
-      time,
-      category: (text(args.category) || 'personal') as Task['category'],
-      duration: typeof args.duration === 'number' ? args.duration : undefined,
-      suggested: false,
-    }
-  })
+function rowsFrom(response: unknown, dictation: string): Row[] {
+  const reply = captureReplySchema(dictation).safeParse(response)
+  if (!reply.success) throw new Error('Could not verify the tasks. Check your words and try again.')
+  // Keep unconfirmed links and evidence out of persisted review rows.
+  return reply.data.pendingActions.map(({ args }) => ({
+    id: localId(),
+    title: args.title,
+    date: args.scheduledDate ?? (args.startTime ? format(new Date(), 'yyyy-MM-dd') : ''),
+    time: args.startTime ?? '',
+    category: args.category,
+    duration: args.duration,
+    suggested: false,
+  }))
 }
 
 /** Only a day whose calendar was really read can offer a free time. */
@@ -267,7 +265,7 @@ function SpeakSession({ owner }: { owner: string }) {
         undefined,
         { captureTasks: true, signal: controller.signal },
       )
-      const found = rowsFrom(response.pendingActions)
+      const found = rowsFrom(response, draft.trim())
       if (found.length === 0) {
         analytics.capture('capture_empty')
         setNotice('I didn’t hear anything to put in your calendar.')

@@ -1359,6 +1359,11 @@ describe('POST /api/ai/chat', () => {
   })
 
   it('limits dictation to task proposals and preserves timed and untimed actions separately', async () => {
+    const { db } = await import('../../src/supabase-client')
+    // Simulate distinct database IDs for the two pending tasks.
+    ;(db.createAiPendingAction as jest.Mock).mockImplementationOnce(async row => ({
+      ...row, id: '22222222-2222-4222-8222-222222222222',
+    }))
     const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', dateStyle: 'short' })
       .format(new Date())
     const scope = nock('https://api.openai.com')
@@ -1386,12 +1391,35 @@ describe('POST /api/ai/chat', () => {
 
     expect(scope.isDone()).toBe(true)
     expect(response.status).toBe(200)
+    expect(response.body).not.toHaveProperty('captureContext')
     expect(response.body.pendingActions).toHaveLength(2)
     expect(response.body.pendingActions.map(({ args }: { args: Record<string, unknown> }) => args)).toEqual([
       expect.objectContaining({ title: 'להתקשר לדני', scheduledDate: date, startTime: '10:00' }),
       expect.objectContaining({ title: 'לשלוח חשבונית', scheduledDate: null, calendarRequested: true }),
     ])
     expect(response.body.pendingActions[1].args.startTime).toBeUndefined()
+  })
+
+  it('does not return a partial capture when a task tool failed validation', async () => {
+    const scope = nock('https://api.openai.com')
+      .post('/v1/chat/completions')
+      .reply(200, multiToolCallResponse([
+        { name: 'add_task', args: { title: 'Call Danny' } },
+        { name: 'add_task', args: { title: 'Send quote', startTime: '29:00' } },
+      ]))
+      .post('/v1/chat/completions')
+      .reply(200, finalAnswerResponse)
+
+    const response = await request(app)
+      .post('/api/ai/chat')
+      .set('Authorization', authHeader('chat-user-dictation'))
+      .send({ captureTasks: true, messages: [{ role: 'user', content: 'Call Danny and send quote' }] })
+
+    expect(scope.isDone()).toBe(true)
+    expect(response.status).toBe(502)
+    expect(response.body.code).toBe('invalid_capture_reply')
+    expect(response.body).not.toHaveProperty('pendingActions')
+    expect(response.text).not.toContain('Danny')
   })
 
   it('surfaces capability failures as explicit errors', async () => {

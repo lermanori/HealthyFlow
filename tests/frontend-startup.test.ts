@@ -107,6 +107,7 @@ test('the app starts in a Vite development browser without server-only module er
       preview: { action: 'add_task', willCreate: { item: { ...item, title: 'Send invoice' } } },
     }
     let captureRequest: unknown
+    let captureAttempts = 0
     let confirmed = false
     let confirmationAttempts = 0
     let archiveAvailable = false
@@ -136,6 +137,17 @@ test('the app starts in a Vite development browser without server-only module er
       }
       if (path === '/api/ai/chat') {
         captureRequest = request.postDataJSON()
+        if (++captureAttempts === 1) {
+          return json({
+            message: 'Ready', toolEvents: [], pendingActions: [action],
+            captureContext: {
+              speaker: 'self', mentions: [],
+              actions: [{ deadline: null, links: [
+                { mentionIndex: 0, role: 'recipient', evidence: 'Danny', reason: 'Named in the call' },
+              ] }],
+            },
+          })
+        }
         return json({ message: 'Two tasks are ready to review.', toolEvents: [], pendingActions: [action, secondAction, { ...secondAction, id: '33333333-3333-4333-8333-333333333333', args: { ...secondAction.args, title: 'Not a task' } }] })
       }
       if (path === '/api/ai/chat/confirm') {
@@ -270,14 +282,17 @@ test('the app starts in a Vite development browser without server-only module er
         body: JSON.stringify({ error: `Unexpected browser test request: ${path}` }),
       })
     })
-    await page.evaluate(async (modulePath) => {
-      const store = await import(modulePath)
-      store.setLocalStoreDriver(store.memoryDriver())
-    }, '/src/lib/local/store.ts')
+    const signInWithFreshStore = async () => {
+      await page.evaluate(async (modulePath) => {
+        const store = await import(modulePath)
+        store.setLocalStoreDriver(store.memoryDriver())
+      }, '/src/lib/local/store.ts')
 
-    await page.locator('#email').fill('local-first@example.com')
-    await page.locator('#password').fill('password123')
-    await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click()
+      await page.locator('#email').fill('local-first@example.com')
+      await page.locator('#password').fill('password123')
+      await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click()
+    }
+    await signInWithFreshStore()
     await page.getByText('Could not bring your day onto this device. Nothing was changed.').waitFor({ state: 'visible' })
 
     const failedLogin = await page.evaluate(async ({ servicesPath, sessionPath }) => {
@@ -365,6 +380,18 @@ test('the app starts in a Vite development browser without server-only module er
     await continueButton.click()
 
     const list = page.getByRole('list', { name: 'Your list' })
+    await page.getByText('Could not verify the tasks. Check your words and try again.').waitFor({ timeout: 5000 })
+    assert.equal(await list.count(), 0)
+    assert.equal(await dictation.inputValue(), spokenText)
+    // A reload drops the mock in-memory day. Reopen the same account
+    // and check the persisted draft before retrying with a legacy reply.
+    await page.reload()
+    await page.locator('#email').waitFor()
+    await signInWithFreshStore()
+    await page.waitForFunction(text => (
+      document.querySelector<HTMLTextAreaElement>('[aria-label="What you need to do"]')?.value === text
+    ), spokenText, { timeout: 3000 })
+    await continueButton.click()
     await list.getByText('Tomorrow · 10:00').waitFor()
     await list.getByText('Pick a day').first().waitFor()
     const sent = captureRequest as { captureTasks: boolean; model: string; messages: Array<{ content: string }> }
