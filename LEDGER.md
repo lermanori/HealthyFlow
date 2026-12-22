@@ -1,3 +1,9 @@
+### 2026-12-22 11:38 — `feat/healthyflow-1.5.0`
+
+Persist capture links with tasks, recover stale reviews and serialize local writes. Calendar tests model existing linked events on reconnect and a lost reply. All 531 frontend tests, typecheck and build pass. Device confirmation remains pending.
+
+---
+
 ### 2026-12-21 19:53 — `feat/healthyflow-1.5.0`
 
 Keep Apple by default and isolate optional native transcription in development. Mock provider interruption and cancellation tests pass, including without a global navigator. The integrated frontend suite passes 525 tests. Whisper is still a separate prototype.

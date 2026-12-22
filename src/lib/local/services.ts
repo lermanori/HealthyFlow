@@ -44,6 +44,7 @@ import {
   readStoredLocalDatabase,
   replaceLocalDay,
   setLocalDayOwnerEmail,
+  type CaptureSource,
   type LocalDatabase,
   type LocalTaskRow,
 } from './store'
@@ -705,8 +706,8 @@ export const localServices = {
     }))
   },
 
-  addTask: async (userId: string, input: LocalTaskInput) =>
-    rowToClient(await createLocalTask(userId, input)),
+  addTask: async (userId: string, input: LocalTaskInput, capture?: CaptureSource) =>
+    rowToClient(await createLocalTask(userId, input, capture)),
 
   updateTask: async (
     userId: string,

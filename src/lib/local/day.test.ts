@@ -162,7 +162,7 @@ describe('Device Calendar links on this iPhone', () => {
 
     const database = await loadLocalDatabase(USER)
 
-    assert.equal(database.version, 5)
+    assert.equal(database.version, 6)
     assert.deepEqual(database.deviceCalendarLinks, [])
   })
 })

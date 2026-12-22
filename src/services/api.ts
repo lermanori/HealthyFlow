@@ -64,6 +64,7 @@ import AdminUserContracts, {
   type ManagedUser,
 } from '../../backend/src/admin-user-contracts'
 import type { WorkoutPlanTalkHandoff } from '../../backend/src/talk-handoff-schema'
+import type { CaptureSource } from '../lib/local/store'
 import type { SyncDelta, SyncIncoming } from '../lib/local/sync'
 import {
   applyVerifiedSession,
@@ -623,9 +624,11 @@ export const taskService = {
 
   addTask: async (
     task: Omit<Task, 'id' | 'createdAt' | 'completed'>,
-    source: ItemSource = 'manual'
+    source: ItemSource = 'manual',
+    capture?: CaptureSource,
   ): Promise<Task> => {
-    const created: Task = await createItem(task)
+    if (capture && readRememberedSessionUser()?.id !== capture.owner) throw new Error('Review closed')
+    const created: Task = await createItem(task, capture)
     analytics.capture('item_created', {
       item_type: created.type as ItemType,
       category: created.category,
@@ -735,9 +738,10 @@ export const taskService = {
 // `addTask` and `completeTask` keep their own bodies because both capture an
 // analytics event on the result; only the write itself changes side.
 const createItem = onDevice(
-  (userId, task: Omit<Task, 'id' | 'createdAt' | 'completed'>) =>
-    localServices.addTask(userId, task as never) as Promise<Task>,
-  async (task: Omit<Task, 'id' | 'createdAt' | 'completed'>): Promise<Task> => {
+  (userId, task: Omit<Task, 'id' | 'createdAt' | 'completed'>, capture?: CaptureSource) =>
+    localServices.addTask(userId, task as never, capture) as Promise<Task>,
+  async (task: Omit<Task, 'id' | 'createdAt' | 'completed'>, _capture?: CaptureSource): Promise<Task> => {
+    // Capture links are device-only, never part of the hosted task payload.
     const response = await api.post('/tasks', task)
     return response.data
   },

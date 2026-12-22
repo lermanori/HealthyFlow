@@ -219,6 +219,9 @@ export function adoptAccountDay(
     // its links while the account's day comes down, but never source them from
     // the server export or re-key them as account data.
     deviceCalendarLinks: device.deviceCalendarLinks,
+    // Only the explicit keep-both path takes the local sources along with their tasks.
+    captureLinks: device.captureLinks.filter(link => device.tasks.some(task =>
+      task.id === link.taskId && task.user_id === device.userId)),
     tasks: merged('tasks', account.tasks, reKeyed(device.tasks)),
     habitProgress: merged('habitProgress', account.habitProgress, reKeyed(device.habitProgress)),
     goals: merged('goals', account.goals, reKeyed(device.goals)),

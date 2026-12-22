@@ -12,7 +12,9 @@ import { purchasesAvailable } from '../lib/purchases'
 import { paywallMoment, paywallSeenKey, type PaywallMoment } from '../utils/paywall'
 import { useDictatedText, useDictationLanguage } from '../hooks/useDictatedText'
 import { deviceCalendarService } from '../lib/deviceCalendar'
-import { localId } from '../lib/local/store'
+import { capturedTask } from '../lib/local/day'
+import { localDayUser } from '../lib/local/services'
+import { loadLocalDatabase, localId } from '../lib/local/store'
 import { isNativeIOS } from '../lib/native'
 import {
   clockMinutes,
@@ -44,7 +46,7 @@ const SYNC_WAIT_MS = 10_000
 
 type Row = SpeakRow
 
-type Phase = 'speak' | 'thinking' | 'review' | 'saving' | 'done'
+type Phase = 'restoring' | 'speak' | 'thinking' | 'review' | 'saving' | 'done'
 
 function errorText(error: unknown, fallback: string) {
   const response = (error as { response?: { data?: { error?: string } } })?.response
@@ -112,7 +114,12 @@ function SpeakSession({ owner }: { owner: string }) {
   const [capture, setCapture] = useState(() => initial
     ? { owner, captureId: initial.captureId, timezone: initial.timezone }
     : newSpeakCapture(owner))
-  const [phase, setPhase] = useState<Phase>(initial?.rows.some(row => !row.savedId) ? 'review' : 'speak')
+  const [phase, setPhase] = useState<Phase>(() => {
+    if (!initial?.rows.length) return 'speak'
+    return localDayUser() === owner ? 'restoring' : 'review'
+  })
+  const [restoreAttempt, setRestoreAttempt] = useState(0)
+  const saving = useRef(false)
   const [draft, setDraft] = useState(initial?.draft ?? '')
   const [rows, setRows] = useState<Row[]>(initial?.rows ?? [])
   const [editing, setEditing] = useState<string | null>(null)
@@ -142,9 +149,35 @@ function SpeakSession({ owner }: { owner: string }) {
     }
   }, [])
 
+  // A task can reach disk before its savedId reaches the review. Reconcile
+  // before offering edits or another Add, without asking for calendar access.
+  useEffect(() => {
+    if (phase !== 'restoring' || !initial) return
+    let cancelled = false
+    setNotice(null)
+    loadLocalDatabase(owner).then(database => {
+      if (cancelled || localDayUser() !== owner) return
+      const restored = initial.rows.map(row => {
+        if (row.savedId) return row
+        try {
+          const task = capturedTask(database, { owner, captureId: initial.captureId, rowId: row.id })
+          return task ? { ...row, savedId: task.id, error: undefined } : row
+        } catch (error) {
+          return { ...row, error: errorText(error, 'Could not recover this task.') }
+        }
+      })
+      setRows(restored)
+      setPhase(restored.every(row => row.savedId) ? 'done' : 'review')
+    }).catch(error => {
+      if (!cancelled) setNotice(errorText(error, 'Could not check saved tasks.'))
+    })
+    return () => { cancelled = true }
+  }, [initial, owner, phase, restoreAttempt])
+
   // What was said and the unsaved list outlive this screen and a restart (#335).
   const hasStoredDraft = useRef(Boolean(initial))
   useEffect(() => {
+    if (phase === 'restoring') return
     const kept = phase === 'review' || phase === 'saving' ? { draft, rows }
       : phase !== 'done' && draft.trim() ? { draft, rows: [] }
       : null
@@ -311,6 +344,16 @@ function SpeakSession({ owner }: { owner: string }) {
 
   /** Saves the list even when the calendar says no: the tasks then wait for it in HealthyFlow (#335). */
   async function addToCalendar() {
+    if (saving.current || phase !== 'review') return
+    saving.current = true
+    try {
+      await saveList()
+    } finally {
+      saving.current = false
+    }
+  }
+
+  async function saveList() {
     setEditing(null)
     setPhase('saving')
     const { rows: next, calendarConnected } = await saveReviewedTasks(rows, {
@@ -325,7 +368,7 @@ function SpeakSession({ owner }: { owner: string }) {
           startTime: row.time || null,
           scheduledDate: row.date,
           calendarRequested: true,
-        }, 'ai_parse')).id
+        }, 'ai_parse', { owner, captureId: capture.captureId, rowId: row.id })).id
       },
       failed: (error) => errorText(error, 'Not saved. Try again.'),
     })
@@ -385,6 +428,10 @@ function SpeakSession({ owner }: { owner: string }) {
 
       {notice && <p role="alert" className="mb-2 flex-none rounded-2xl border border-line bg-card px-4 py-3 text-sm text-ink">{notice}</p>}
 
+      {phase === 'restoring' && (notice
+        ? <button type="button" className="btn-primary" onClick={() => setRestoreAttempt(n => n + 1)}>Try again</button>
+        : <p role="status">Checking saved tasks…</p>)}
+
       {(phase === 'speak' || phase === 'thinking') && (
         <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col pb-6">
           <h1 className="flex-none pt-3 text-[2rem] font-semibold leading-tight tracking-tight text-ink">
@@ -438,7 +485,7 @@ function SpeakSession({ owner }: { owner: string }) {
             {rows.length === 1 ? 'One thing.' : `${rows.length} things.`}
           </h1>
           {!calendarReady && (
-            <button type="button" onClick={() => void connectFromReview()} className="mb-3 flex-none rounded-2xl border border-accent/40 bg-accent/10 px-4 py-3 text-left text-sm font-medium text-ink">
+            <button type="button" disabled={phase === 'saving'} onClick={() => void connectFromReview()} className="mb-3 flex-none rounded-2xl border border-accent/40 bg-accent/10 px-4 py-3 text-left text-sm font-medium text-ink">
               Connect your calendar to get suggested times
             </button>
           )}

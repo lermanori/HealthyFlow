@@ -16,6 +16,8 @@ import {
   localWorkoutSessions,
 } from './health'
 import {
+  CaptureSourceSchema,
+  type CaptureSource,
   loadLocalDatabase,
   localId,
   mutateLocalDatabase,
@@ -261,6 +263,18 @@ function nextPosition(database: LocalDatabase, scheduledDate: string) {
   return positions.length === 0 ? 0 : Math.max(...positions) + 1
 }
 
+export function capturedTask(database: LocalDatabase, source: CaptureSource) {
+  if (source.owner !== database.userId) throw new LocalStoreError('Review belongs to another account.')
+  const link = database.captureLinks.find(entry =>
+    entry.captureId === source.captureId && entry.rowId === source.rowId)
+  if (!link) return undefined
+  const task = database.tasks.find(row => row.id === link.taskId && row.user_id === source.owner)
+  if (!task || task.deleted_at || task.type !== 'task') {
+    throw new LocalStoreError('The saved task is no longer available. Remove this row to continue.')
+  }
+  return task
+}
+
 /**
  * Create an Item.
  *
@@ -268,12 +282,19 @@ function nextPosition(database: LocalDatabase, scheduledDate: string) {
  * server: a start time implies a day, and a daily Habit is an undated template
  * whose days are instances.
  */
-export async function createLocalTask(userId: string, input: LocalTaskInput): Promise<LocalTaskRow> {
+export async function createLocalTask(userId: string, input: LocalTaskInput, capture?: CaptureSource): Promise<LocalTaskRow> {
+  const source = capture && CaptureSourceSchema.parse(capture)
+  if (source && (source.owner !== userId || input.type !== 'task')) {
+    throw new LocalStoreError('Invalid task source for this account.')
+  }
   const startTime = input.startTime ?? null
   let scheduledDate = input.scheduledDate ?? null
   if (startTime && !scheduledDate) scheduledDate = new Date().toISOString().slice(0, 10)
 
   return mutateLocalDatabase(userId, (database) => {
+    const existing = source && capturedTask(database, source)
+    if (existing) return { next: database, result: existing }
+
     const timestamp = nowIso()
     const row = LocalTaskRowFrom({
       id: localId(),
@@ -296,7 +317,13 @@ export async function createLocalTask(userId: string, input: LocalTaskInput): Pr
       updated_at: timestamp,
     })
     return {
-      next: { ...database, tasks: [...database.tasks, row] },
+      next: {
+        ...database,
+        tasks: [...database.tasks, row],
+        captureLinks: source
+          ? [...database.captureLinks, { captureId: source.captureId, rowId: source.rowId, taskId: row.id }]
+          : database.captureLinks,
+      },
       result: row,
     }
   })

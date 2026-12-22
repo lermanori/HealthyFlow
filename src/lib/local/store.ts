@@ -24,7 +24,7 @@ const { GoalRowSchema } = GoalContracts
  *    "backup now, sync later" cheap, and it costs nothing today.
  */
 
-export const LOCAL_DATABASE_VERSION = 5
+export const LOCAL_DATABASE_VERSION = 6
 
 /**
  * Announced whenever the document changes, so the sync can run shortly after.
@@ -159,6 +159,16 @@ const DatedHealthRecordSchema = HealthRecordSchema.extend({
   date: z.string().min(1),
 })
 
+// The owner is the document's userId. Keep these links off Task rows so
+// collectDelta never sends capture or review identifiers to the server.
+export const CaptureSourceSchema = z.object({
+  owner: z.string().min(1),
+  captureId: z.uuid(),
+  rowId: z.string().trim().min(1),
+})
+export type CaptureSource = z.infer<typeof CaptureSourceSchema>
+const CaptureLinkSchema = CaptureSourceSchema.omit({ owner: true }).extend({ taskId: z.uuid() })
+
 /**
  * The whole document.
  *
@@ -170,6 +180,7 @@ export const LocalDatabaseSchema = z.object({
   version: z.literal(LOCAL_DATABASE_VERSION),
   userId: z.string().min(1),
   tasks: z.array(LocalTaskRowSchema).default([]),
+  captureLinks: z.array(CaptureLinkSchema).default([]),
   deviceCalendarLinks: z.array(DeviceCalendarLinkSchema).default([]),
   habitProgress: z.array(LocalHabitProgressRowSchema).default([]),
   goals: z.array(GoalRowSchema).default([]),
@@ -228,6 +239,7 @@ export function emptyLocalDatabase(userId: string): LocalDatabase {
     version: LOCAL_DATABASE_VERSION,
     userId,
     tasks: [],
+    captureLinks: [],
     deviceCalendarLinks: [],
     habitProgress: [],
     goals: [],
@@ -643,6 +655,9 @@ function upgraded(parsed: unknown): unknown {
   if (document.version === 4) {
     return { ...document, version: LOCAL_DATABASE_VERSION, deviceCalendarLinks: [] }
   }
+  if (document.version === 5) {
+    return { ...document, version: LOCAL_DATABASE_VERSION, captureLinks: [] }
+  }
   return parsed
 }
 
@@ -706,6 +721,10 @@ export function isStrandedLocalDay(error: unknown): boolean {
   return error instanceof LocalStoreError && error.reason === 'owner_mismatch'
 }
 
+// Each mutation replaces the entire file. Serialize the read AND write so a
+// simultaneous Add or calendar reconciliation cannot commit an older snapshot.
+let pendingWrite = Promise.resolve()
+
 /**
  * Apply a change and persist it.
  *
@@ -717,16 +736,28 @@ export async function mutateLocalDatabase<T>(
   userId: string,
   change: (database: LocalDatabase) => { next: LocalDatabase; result: T },
 ): Promise<T> {
-  const current = await loadLocalDatabase(userId)
-  const { next, result } = change(current)
-  // Stamped only when there is something to stamp. A null owner email never
-  // erases one already recorded: forgetting that an account owns this day is the
-  // failure being fixed, and a write must not be able to reintroduce it.
-  const stamped = dayOwnerEmail === null ? next : { ...next, ownerEmail: dayOwnerEmail }
-  await driver.write(documentName(userId), JSON.stringify(stamped))
-  loaded = stamped
-  announceChange()
-  return result
+  const ownerEmail = dayOwnerEmail
+  const write = pendingWrite.then(async () => {
+    const current = await loadLocalDatabase(userId)
+    const { next, result } = change(current)
+    if (next === current) return result
+
+    // Never erase a recorded owner or stamp a queued write with a later session.
+    const stamped = ownerEmail === null ? next : { ...next, ownerEmail }
+    try {
+      await driver.write(documentName(userId), JSON.stringify(stamped))
+    } catch (error) {
+      // The file may have landed before the driver lost its acknowledgement.
+      loaded = null
+      throw error
+    }
+    loaded = stamped
+    announceChange()
+    return result
+  })
+  // Only the queue resumes on failure. The caller still receives the rejection.
+  pendingWrite = write.then(() => undefined, () => undefined)
+  return write
 }
 
 /**
