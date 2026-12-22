@@ -1358,6 +1358,155 @@ describe('POST /api/ai/chat', () => {
     }
   })
 
+  describe('opt-in capture context', () => {
+    beforeAll(() => {
+      nock.disableNetConnect()
+      nock.enableNetConnect('127.0.0.1')
+    })
+    afterAll(() => nock.enableNetConnect())
+
+    // Isolate the per-user request budget across fixtures.
+    let owner = 0
+    function capture(text: string, captureTasks = true) {
+      return request(app)
+        .post('/api/ai/chat')
+        .set('Authorization', authHeader(`context-owner-${++owner}`))
+        .set('x-client-time-zone', 'Asia/Jerusalem')
+        .send({
+          ...(captureTasks ? { captureTasks } : {}),
+          extractContext: true,
+          model: 'gpt-5.4-mini',
+          messages: [{ role: 'user', content: text }],
+        })
+    }
+
+    function structured(text: string, result: unknown) {
+      return nock('https://api.openai.com')
+        .post('/v1/chat/completions', body =>
+          !body.tools && body.response_format?.json_schema?.strict === true
+          && body.messages.length === 2 && body.messages[0].role === 'system'
+          && body.messages[0].content.includes('mentionIndex')
+          && !body.messages[0].content.includes('Call add_task')
+          && body.messages[1].content === text,
+        )
+        .reply(200, {
+          choices: [{ message: { content: JSON.stringify(result) } }],
+          usage: finalAnswerResponse.usage,
+        })
+    }
+
+    const task = { title: 'לשלוח הצעה', category: 'work', scheduledDate: null, startTime: null, duration: null }
+    const yossi = { kind: 'person', name: 'יוסי', evidence: 'יוסי מאלפא' }
+    const recipient = { mentionIndex: 0, role: 'recipient', evidence: 'לשלוח לו' }
+    const project = { mentionIndex: 2, role: 'subject', evidence: 'הפרויקט בהרצליה' }
+    const quote = { task, links: [recipient], deadline: null }
+
+    it('requires capture mode and refuses missing AI consent before extraction', async () => {
+      const { Credits } = await import('../../src/credits')
+      expect((await capture('Call Lea', false)).status).toBe(400)
+      expect(Credits.authorizeAction).not.toHaveBeenCalled()
+      ;(Credits.authorizeAction as jest.Mock).mockResolvedValueOnce({ ok: false, code: 'ai_consent_required' })
+      const response = await capture('Call Lea')
+      expect(response.status).toBe(428)
+      expect(response.body.code).toBe('ai_consent_required')
+      expect(Credits.settleAction).not.toHaveBeenCalled()
+    })
+
+    it('keeps a pronoun, shared project, company and deadline scoped to their proposed actions', async () => {
+      const { Credits } = await import('../../src/credits')
+      const { db } = await import('../../src/supabase-client')
+      const text = 'נפגשתי עם יוסי מאלפא לגבי הפרויקט בהרצליה. הבטחתי לשלוח לו הצעה עד חמישי ולברר עם דני את עלויות החומרים.'
+      const mentions = [
+        yossi,
+        { kind: 'company', name: 'אלפא', evidence: 'יוסי מאלפא' },
+        { kind: 'project', name: 'הפרויקט בהרצליה', evidence: 'הפרויקט בהרצליה' },
+        { kind: 'person', name: 'דני', evidence: 'עם דני' },
+      ]
+      const deadline = { date: '2026-12-24', time: null, evidence: 'עד חמישי' }
+      const scope = structured(text, { mentions, actions: [
+        { task, links: [recipient, { mentionIndex: 1, role: 'subject', evidence: 'יוסי מאלפא' }, project], deadline },
+        { task: { ...task, title: 'לברר עלויות חומרים' }, links: [
+          { mentionIndex: 3, role: 'contact', evidence: 'לברר עם דני' }, project,
+        ], deadline: null },
+      ] })
+      const response = await capture(text)
+      expect(scope.isDone()).toBe(true)
+      expect(response.status).toBe(200)
+      expect(response.body.captureContext).toMatchObject({
+        speaker: 'self', mentions, actions: [
+          { links: [{ ...recipient, reason: expect.stringContaining('יוסי') }, { mentionIndex: 1 }, project], deadline },
+          { links: [{ mentionIndex: 3, role: 'contact' }, project], deadline: null },
+        ],
+      })
+      const [first, second] = response.body.pendingActions
+      expect(first.id).not.toBe(second.id)
+      expect(first.args).toEqual({ title: task.title, category: 'work', scheduledDate: null, startTime: null, calendarRequested: true })
+      expect(second.args.title).toBe('לברר עלויות חומרים')
+      expect(Credits.authorizeAction).toHaveBeenCalledTimes(1)
+      expect(Credits.settleAction).toHaveBeenCalledTimes(1)
+      expect(db.createAiPendingAction).not.toHaveBeenCalled()
+    })
+
+    it.each([400, 200])('does not log upstream or parser echoes of private text (%i)', async status => {
+      const text = 'private-sentinel-348'
+      const log = jest.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        const scope = nock('https://api.openai.com').post('/v1/chat/completions').reply(status, {
+          choices: [{ message: { content: text } }],
+        })
+        const response = await capture(text)
+        expect(scope.isDone()).toBe(true)
+        expect(response.status).toBeGreaterThanOrEqual(400)
+        expect(JSON.stringify(log.mock.calls)).not.toContain(text)
+        expect(response.text).not.toContain(text)
+      } finally {
+        log.mockRestore()
+      }
+    })
+
+    it.each(['Do not email Jane', 'לא לשלוח לדני', 'Paul nicht anrufen'])('accepts an explicit empty extraction for %s', async text => {
+      const scope = structured(text, { mentions: [], actions: [] })
+      const response = await capture(text)
+      expect(scope.isDone()).toBe(true)
+      expect(response.status).toBe(200)
+      expect(response.body).toMatchObject({ pendingActions: [], captureContext: { mentions: [], actions: [] } })
+    })
+
+    it('keeps mixed-script names intact after a correction, with no link for the rejected recipient', async () => {
+      const text = 'Email Max, nein, יעל um 10 Uhr'
+      const scope = structured(text, {
+        mentions: [{ kind: 'person', name: 'יעל', evidence: 'יעל' }],
+        actions: [{ task: { ...task, title: 'Email יעל', startTime: '10:00' },
+          links: [{ mentionIndex: 0, role: 'recipient', evidence: 'יעל' }], deadline: null }],
+      })
+      const response = await capture(text)
+      expect(scope.isDone()).toBe(true)
+      expect(response.status).toBe(200)
+      expect(response.text).not.toContain('Max')
+      expect(response.body.captureContext.mentions[0].name).toBe('יעל')
+      expect(response.body.pendingActions[0].args).toMatchObject({ startTime: '10:00', scheduledDate: expect.any(String) })
+    })
+
+    it.each([
+      { mentions: [{ ...yossi, name: 'Invented' }], actions: [quote] },
+      { mentions: [{ kind: 'person', name: 'דני', evidence: 'עם דני' }], actions: [quote] },
+      { mentions: [yossi], actions: [quote, { ...quote, links: [{ ...recipient, mentionIndex: 1 }] }] },
+      { mentions: [yossi], actions: [{ ...quote, links: [{ ...recipient, evidence: 'עם דני' }] }] },
+      { mentions: [{ ...yossi, employer: 'Invented' }], actions: [quote] },
+      { mentions: [yossi], actions: [{ ...quote, links: [{ ...recipient, reason: 'Invented affiliation' }] }] },
+    ])('rejects unsupported context atomically and refunds the call %#', async result => {
+      const { Credits } = await import('../../src/credits')
+      const text = 'יוסי מאלפא לשלוח לו הצעה ולברר עם דני'
+      const scope = structured(text, result)
+      const response = await capture(text)
+      expect(scope.isDone()).toBe(true)
+      expect(response.status).toBe(502)
+      expect(response.body.code).toBe('invalid_capture_reply')
+      expect(response.body).not.toHaveProperty('pendingActions')
+      expect(Credits.refundAction).toHaveBeenCalledTimes(1)
+    })
+  })
+
   it('limits dictation to task proposals and preserves timed and untimed actions separately', async () => {
     const { db } = await import('../../src/supabase-client')
     // Simulate distinct database IDs for the two pending tasks.

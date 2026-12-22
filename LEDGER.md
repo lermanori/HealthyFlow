@@ -1,3 +1,9 @@
+### 2026-12-22 12:24 — `feat/healthyflow-1.5.0`
+
+Opting into `extractContext` on a consented `captureTasks` request now returns task proposals with quoted links and independent deadlines (#348). The server validates the whole proposal before billing settles, keeps it out of pending-action storage and limits error diagnostics to safe codes. Existing clients keep the task-only flow until review controls arrive in #349. Both typechecks, the web build, 539 frontend tests and 1,079 offline backend tests passed, with live model quality still unmeasured.
+
+---
+
 ### 2026-12-22 12:10 — `feat/healthyflow-1.5.0`
 
 Speak and the capture route now validate task lists against a shared Zod contract with optional mentions, roles, quoted evidence and deadlines separate from scheduling (#347). Invalid proposals leave the draft available for retry, including after a browser reload and sign-in. Legacy task replies remain supported, and context generation awaits #348. Both typechecks, the web build, 539 frontend tests and 1,064 offline backend tests passed.

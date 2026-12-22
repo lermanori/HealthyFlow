@@ -1,3 +1,4 @@
+import { extractCaptureContext } from '../capture-extraction'
 import { captureReplySchema } from '../capture-schema'
 import { captureTasksPrompt } from '../capture-prompt'
 import express from 'express'
@@ -151,6 +152,7 @@ const ChatRequest = z.object({
   conversationId: z.string().uuid().optional(),
   handoff: WorkoutPlanTalkHandoffSchema.optional(),
   captureTasks: z.literal(true).optional(),
+  extractContext: z.literal(true).optional(),
   workflow: z.object({
     // 'plan_focused_work' is the Phase 5 alias for plan_work v1 (ADR-0009).
     name: z.enum(['plan_work', 'plan_focused_work']),
@@ -160,6 +162,9 @@ const ChatRequest = z.object({
     anchorDate: z.string().date().optional(),
   }).optional(),
 }).superRefine((value, ctx) => {
+  if (value.extractContext && !value.captureTasks) {
+    ctx.addIssue({ code: 'custom', path: ['extractContext'], message: 'Context requires task capture' })
+  }
   if (value.captureTasks && (value.workflow || value.handoff || value.attachment || value.messages.length !== 1 || value.messages[0].role !== 'user')) {
     ctx.addIssue({ code: 'custom', path: ['captureTasks'], message: 'Task capture accepts one text message' })
   }
@@ -560,6 +565,13 @@ router.delete('/conversations/:conversationId', authenticateToken, async (req: A
   }
 })
 
+function invalidCaptureReply(res: express.Response) {
+  return res.status(502).json({
+    code: 'invalid_capture_reply',
+    error: 'Could not verify the tasks. Check your words and try again.',
+  })
+}
+
 router.post('/chat', authenticateToken, async (req: AuthRequest, res) => {
   const parsed = ChatRequest.safeParse(req.body)
   if (!parsed.success) return res.status(400).json({ error: 'Invalid chat input' })
@@ -631,6 +643,15 @@ router.post('/chat', authenticateToken, async (req: AuthRequest, res) => {
         }
       : undefined,
   }
+  if (parsed.data.extractContext) {
+    const result = await extractCaptureContext({
+      userId, model: parsed.data.model, dictation: latestMessage.content,
+      today: capabilityContext.currentDate, localTime: formatLocalTime(now, timeZone),
+    })
+    if (result.ok) return res.json(result.value)
+    if (result.code === 'invalid_response') return invalidCaptureReply(res)
+    return aiCallErrorResponse(res, result, { error: 'Could not extract tasks. Try again.', code: 'ai_chat_failed' })
+  }
   const allowedNames = captureTasks
     ? ['add_task'] as const
     : parsed.data.handoff?.intent === 'draft_workout_plan'
@@ -689,10 +710,7 @@ router.post('/chat', authenticateToken, async (req: AuthRequest, res) => {
   const reply = { ...result.value, pendingActions }
   if (captureTasks && (pendingActions.length !== result.value.toolEvents.length
     || !captureReplySchema(parsed.data.messages[0].content).safeParse(reply).success)) {
-    return res.status(502).json({
-      code: 'invalid_capture_reply',
-      error: 'Could not verify the tasks. Check your words and try again.',
-    })
+    return invalidCaptureReply(res)
   }
   res.json(reply)
 })

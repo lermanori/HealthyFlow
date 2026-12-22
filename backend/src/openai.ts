@@ -783,20 +783,21 @@ async function rawCall(
       body: JSON.stringify(body),
     })
     if (!res.ok) {
-      const body = await res.text().catch(() => '')
-      console.error('OpenAI upstream error:', res.status, res.statusText, body)
+      // Error bodies and parser exceptions can echo private dictation.
+      await res.body?.cancel().catch(() => undefined)
+      console.error('OpenAI upstream error:', res.status)
       // OpenAI refused the request with an error status; a refused request is not billed.
       return { ok: false, code: 'upstream', message: `Upstream ${res.status}`, usage: ZERO_USAGE }
     }
     const data = (await res.json()) as OpenAIChatResponse
     const content = data.choices?.[0]?.message?.content
     if (!content) {
-      console.error('OpenAI response missing content:', data)
+      console.error('OpenAI response missing content')
       return { ok: false, code: 'invalid_response', message: 'Missing content', usage: reportedUsage(data.usage) }
     }
     return { ok: true, value: String(content), usage: reportedUsage(data.usage) ?? undefined }
-  } catch (e) {
-    console.error('OpenAI call threw:', e)
+  } catch {
+    console.error('OpenAI call failed')
     // No answer arrived, so what OpenAI spent cannot be known.
     return { ok: false, code: 'upstream', message: 'Network error', usage: null }
   }
@@ -931,8 +932,12 @@ export const Openai = {
     try {
       const parsed = opts.parser(JSON.parse(result.value))
       return { ok: true, value: parsed, usage: result.usage }
-    } catch (e) {
-      console.error('OpenAI structured parse failed:', e)
+    } catch (error) {
+      // Keep diagnostic codes only. Even issue paths can contain model output.
+      const codes = error instanceof z.ZodError
+        ? [...new Set(error.issues.map(issue => issue.code))]
+        : ['invalid_response']
+      console.error('OpenAI structured parse failed:', codes)
       return { ok: false, code: 'invalid_response', message: 'Schema validation failed', usage: result.usage ?? null }
     }
   },
