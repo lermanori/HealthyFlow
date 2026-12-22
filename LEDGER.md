@@ -1,3 +1,9 @@
+### 2026-12-22 11:49 — `feat/healthyflow-1.5.0`
+
+History groups recent tasks by verified local capture links and opens each task and its source in either direction (#345). Older and ambiguous records stay separate with their calendar actions intact. All 535 frontend tests passed, including partial-save recovery and Chromium navigation, along with typecheck and build. Physical iPhone verification remains pending.
+
+---
+
 ### 2026-12-22 11:38 — `feat/healthyflow-1.5.0`
 
 Persist capture links with tasks, recover stale reviews and serialize local writes. Calendar tests model existing linked events on reconnect and a lost reply. All 531 frontend tests, typecheck and build pass. Device confirmation remains pending.

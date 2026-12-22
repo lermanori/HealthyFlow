@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronLeft } from 'lucide-react'
+import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { CAPTURE_HISTORY_DAYS, type CalendarState } from '../lib/captureHistory'
+import { useAuth } from '../context/AuthContext'
+import { CAPTURE_HISTORY_DAYS, groupCaptureHistory, type CalendarState } from '../lib/captureHistory'
 import { deviceCalendarService } from '../lib/deviceCalendar'
 import { isNativeIOS } from '../lib/native'
+import { readRememberedSessionUser } from '../lib/session'
 import { whenLabel } from '../lib/speak'
 import {
   CALENDAR_INBOX_QUERY_KEY,
@@ -28,11 +30,110 @@ const STATE_STYLE: Record<CalendarState, string> = {
   not_sent: 'text-ink-muted',
 }
 
+function TaskStatus({ entry }: { entry: CaptureHistoryEntry }) {
+  return (
+    <span className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-ink-muted">
+      <span>{entry.scheduledDate ? whenLabel({ date: entry.scheduledDate, time: entry.startTime ?? '' }) : 'No day yet'}</span>
+      <span className={`text-xs font-medium ${STATE_STYLE[entry.calendarState]}`}>{STATE_TEXT[entry.calendarState]}</span>
+    </span>
+  )
+}
+
+function TaskSummary({ entry }: { entry: CaptureHistoryEntry }) {
+  return (
+    <span className="min-w-0">
+      <span dir="auto" className="block break-words text-base font-medium text-ink">{entry.title}</span>
+      <TaskStatus entry={entry} />
+    </span>
+  )
+}
+
+function TaskButton({ entry, onOpen }: { entry: CaptureHistoryEntry; onOpen: () => void }) {
+  return (
+    <button type="button" aria-haspopup="dialog" className="flex min-h-11 w-full items-center justify-between gap-2 py-2 text-left" onClick={onOpen}>
+      <TaskSummary entry={entry} />
+      <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-ink-muted" />
+    </button>
+  )
+}
+
+type Selection = { captureId: string; taskId?: string }
+
+function HistoryDetails({ entries, task, onSelect, onSchedule, onClose }: {
+  entries: CaptureHistoryEntry[]
+  task?: CaptureHistoryEntry
+  onSelect: (entry?: CaptureHistoryEntry) => void
+  onSchedule: (entry: CaptureHistoryEntry) => void
+  onClose: () => void
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  useLayoutEffect(() => {
+    const panel = dialog.current
+    panel?.showModal()
+    return () => panel?.close()
+  }, [])
+
+  return (
+    <dialog ref={dialog} aria-labelledby="history-detail-title" onCancel={onClose}
+      className="m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-3xl border border-line bg-card p-5 text-ink shadow-overlay backdrop:bg-black/40">
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="history-detail-title" dir="auto" className="min-w-0 break-words text-xl font-semibold">{task ? task.title : 'Capture'}</h2>
+        <button type="button" aria-label="Close details" onClick={onClose}
+          className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-sunken text-ink-muted">
+          <X className="h-5 w-5" aria-hidden="true" />
+        </button>
+      </div>
+      {task ? (
+        <>
+          <TaskStatus entry={task} />
+          <p className="my-3 text-sm">{task.completed ? 'Completed' : 'Open'} · Added {addedLabel(task)}</p>
+          {task.location && <p dir="auto" className="break-words">{task.location}</p>}
+          <button type="button" className="min-h-11 font-semibold text-accent" onClick={() => onSelect()}>View capture</button>
+          {task.calendarState !== 'in_calendar' && (
+            <button type="button" className="btn-primary mt-2 min-h-11 w-full" onClick={() => onSchedule(task)}>Send to calendar</button>
+          )}
+        </>
+      ) : (
+        <>
+          <p className="text-sm text-ink-muted">Last added {addedLabel(entries[0])}</p>
+          <ul aria-label="Tasks from this capture" className="mt-2 divide-y divide-line">
+            {entries.map(entry => (
+              <li key={entry.id}><TaskButton entry={entry} onOpen={() => onSelect(entry)} /></li>
+            ))}
+          </ul>
+        </>
+      )}
+    </dialog>
+  )
+}
+
+function addedLabel(entry: CaptureHistoryEntry) {
+  return new Date(entry.createdAt).toLocaleString('en', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+}
+
 /** Everything added lately, and whether the calendar has it. Anything not there can be sent again. */
 export default function CaptureHistoryPage() {
+  const { user } = useAuth()
+  return user ? <HistorySession key={user.id} owner={user.id} /> : null
+}
+
+function HistorySession({ owner }: { owner: string }) {
   const queryClient = useQueryClient()
+  const [selection, setSelection] = useState<Selection | null>(null)
   const [editing, setEditing] = useState<Task | null>(null)
-  const history = useQuery({ queryKey: CAPTURE_HISTORY_QUERY_KEY, queryFn: () => taskService.getCaptureHistory(), staleTime: 0 })
+  function checkOwner() {
+    if (readRememberedSessionUser()?.id !== owner) throw new Error('History session closed')
+  }
+  const history = useQuery({
+    queryKey: [...CAPTURE_HISTORY_QUERY_KEY, owner],
+    queryFn: async () => {
+      checkOwner()
+      const entries = await taskService.getCaptureHistory()
+      checkOwner()
+      return entries
+    },
+    staleTime: 0,
+  })
   const authorization = useQuery({
     queryKey: ['device-calendar-authorization'],
     queryFn: deviceCalendarService.authorization,
@@ -40,8 +141,10 @@ export default function CaptureHistoryPage() {
     retry: false,
   })
   const schedule = useMutation({
-    mutationFn: ({ task, date, time }: ScheduleSelection & { task: Task }) =>
-      taskService.updateTask(task.id, { scheduledDate: date, startTime: time || null, calendarRequested: true }),
+    mutationFn: async ({ task, date, time }: ScheduleSelection & { task: Task }) => {
+      checkOwner()
+      return taskService.updateTask(task.id, { scheduledDate: date, startTime: time || null, calendarRequested: true })
+    },
     onSuccess: () => setEditing(null),
     onSettled: async () => {
       await Promise.all([
@@ -64,6 +167,14 @@ export default function CaptureHistoryPage() {
   }, [queryClient])
 
   const entries: CaptureHistoryEntry[] = history.data ?? []
+  const groups = groupCaptureHistory(entries)
+  const selected = selection && groups.find(group => group.captureId === selection.captureId)
+  const task = selected?.entries.find(entry => entry.id === selection?.taskId)
+  function openSchedule(entry: CaptureHistoryEntry) {
+    setSelection(null)
+    schedule.reset()
+    setEditing(entry)
+  }
   const waiting = entries.filter((entry) => entry.calendarState === 'waiting').length
   const status = authorization.data?.status
   const needsAccess = isNativeIOS && waiting > 0 && Boolean(status) && status !== 'full_access'
@@ -95,34 +206,58 @@ export default function CaptureHistoryPage() {
       {history.isSuccess && entries.length === 0 && <p className="text-ink-muted">Nothing added yet.</p>}
 
       <ul aria-label="History" className="divide-y divide-line">
-        {entries.map((entry) => {
-          const details = (
-            <>
-              <span dir="auto" className="block break-words text-base font-medium text-ink">{entry.title}</span>
-              <span className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-ink-muted">
-                <span>{entry.scheduledDate ? whenLabel({ date: entry.scheduledDate, time: entry.startTime ?? '' }) : 'No day yet'}</span>
-                <span className={`text-xs font-medium ${STATE_STYLE[entry.calendarState]}`}>{STATE_TEXT[entry.calendarState]}</span>
-              </span>
-            </>
-          )
-          return (
-            <li key={entry.id} className="py-3">
-              {entry.calendarState === 'in_calendar' ? details : (
-                <button type="button" aria-haspopup="dialog" className="flex w-full items-center justify-between gap-3 text-left"
-                  onClick={() => { schedule.reset(); setEditing(entry) }}>
-                  <span className="min-w-0">{details}</span>
-                  <span className="shrink-0 text-sm font-semibold text-accent">Send to calendar</span>
+        {groups.map(({ captureId, entries: items }) => (
+          <li key={captureId ? 'capture-' + captureId : items[0].id} className="py-3">
+            {captureId ? (
+              <div className="rounded-2xl border border-line bg-card px-3">
+                <button type="button" aria-haspopup="dialog" onClick={() => setSelection({ captureId })}
+                  className="flex min-h-11 w-full flex-wrap items-center justify-between gap-1 text-sm">
+                  <span className="font-semibold text-accent">Capture · {items.length} {items.length === 1 ? 'task' : 'tasks'}</span>
+                  <span className="text-xs text-ink-muted">Last added {addedLabel(items[0])}</span>
                 </button>
-              )}
-            </li>
-          )
-        })}
+                {items.map(entry => (
+                  <div key={entry.id} className="flex items-center gap-2 border-t border-line">
+                    <div className="min-w-0 flex-1">
+                      <TaskButton entry={entry} onOpen={() => setSelection({ captureId, taskId: entry.id })} />
+                    </div>
+                    {entry.calendarState !== 'in_calendar' && (
+                      <button type="button" aria-haspopup="dialog" aria-label={`Send to calendar: ${entry.title}`}
+                        className="min-h-11 w-20 shrink-0 text-sm font-semibold text-accent"
+                        onClick={() => openSchedule(entry)}>Send to calendar</button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <LegacyTask entry={items[0]} onSchedule={openSchedule} />
+            )}
+          </li>
+        ))}
       </ul>
 
+      {selection && selected && (!selection.taskId || task) && (
+        <HistoryDetails key={task?.id ?? 'capture'} entries={selected.entries} task={task}
+          onSelect={entry => setSelection({ captureId: selection.captureId, taskId: entry?.id })}
+          onSchedule={openSchedule} onClose={() => setSelection(null)} />
+      )}
       {editing && (
         <ScheduleSheet task={editing} pending={schedule.isPending} failed={schedule.isError}
           onClose={() => setEditing(null)} onSave={(selection) => schedule.mutate({ task: editing, ...selection })} />
       )}
     </section>
+  )
+}
+
+function LegacyTask({ entry, onSchedule }: {
+  entry: CaptureHistoryEntry
+  onSchedule: (entry: CaptureHistoryEntry) => void
+}) {
+  const details = <TaskSummary entry={entry} />
+  return entry.calendarState === 'in_calendar' ? details : (
+    <button type="button" aria-haspopup="dialog" className="flex w-full items-center justify-between gap-3 text-left"
+      onClick={() => onSchedule(entry)}>
+      {details}
+      <span className="shrink-0 text-sm font-semibold text-accent">Send to calendar</span>
+    </button>
   )
 }

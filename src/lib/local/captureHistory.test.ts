@@ -5,9 +5,11 @@
  */
 import assert from 'node:assert/strict'
 import { beforeEach, describe, it } from 'node:test'
+import { captureHistory, groupCaptureHistory } from '../captureHistory'
+import { newSpeakCapture } from '../speak'
 import { createLocalTask } from './day'
 import { localServices } from './services'
-import { memoryDriver, mutateLocalDatabase, setLocalStoreDriver } from './store'
+import { memoryDriver, mutateLocalDatabase, resetLocalStore, setLocalStoreDriver } from './store'
 
 const USER = 'guest-1'
 const NOW = new Date('2026-12-13T09:00:00.000Z')
@@ -86,5 +88,79 @@ describe('Capture history', () => {
     }))
 
     assert.deepEqual(await summary(), [['Recent', 'waiting']])
+  })
+
+  it('reopens only committed rows after a partial save, then groups the retried row exactly once', async () => {
+    const disk = memoryDriver()
+    setLocalStoreDriver(disk)
+    const source = newSpeakCapture(USER)
+    const input = { title: 'Call', type: 'task', category: 'work' } as const
+    const save = (rowId: string) => createLocalTask(USER, input, { ...source, rowId })
+    const first = await save('first')
+    await markInCalendar(first.id)
+    const write = disk.write
+    disk.write = async () => { throw new Error('Disk full') }
+    await assert.rejects(save('second'), /Disk full/)
+    disk.write = write
+    resetLocalStore()
+    const groups = async () => groupCaptureHistory(await localServices.getCaptureHistory(USER))
+    const partial = await groups()
+    assert.equal(partial.length, 1)
+    assert.equal(partial[0].captureId, source.captureId)
+    assert.deepEqual(partial[0].entries.map(task => task.id), [first.id])
+
+    const legacy = await createLocalTask(USER, input)
+    const other = newSpeakCapture(USER)
+    await createLocalTask(USER, input, { ...other, rowId: 'first' })
+    await save('first')
+    const second = await save('second')
+    resetLocalStore()
+    const result = await groups()
+    assert.equal(result.length, 3)
+    const saved = result.find(group => group.captureId === source.captureId)!
+    assert.deepEqual(new Map(saved.entries.map(task => [task.id, task.calendarState])),
+      new Map([[first.id, 'in_calendar'], [second.id, 'not_sent']]))
+    assert.equal(saved.entries.length, 2)
+    assert.equal(result.find(group => !group.captureId)?.entries[0].id, legacy.id)
+    assert.equal(result.find(group => group.captureId === other.captureId)?.entries.length, 1)
+  })
+
+  it('excludes foreign and deleted tasks and never guesses between conflicting links', async () => {
+    const source = newSpeakCapture(USER)
+    const add = (rowId: string) => createLocalTask(USER, {
+      title: rowId, type: 'task', category: 'work',
+    }, { ...source, rowId })
+    const foreign = await add('foreign')
+    const deleted = await add('deleted')
+    const conflict = await add('conflict')
+    await mutateLocalDatabase(USER, current => ({
+      next: {
+        ...current,
+        tasks: current.tasks.map(task => task.id === foreign.id ? { ...task, user_id: 'other' }
+          : task.id === deleted.id ? { ...task, deleted_at: NOW.toISOString() } : task),
+        captureLinks: [...current.captureLinks, {
+          taskId: conflict.id, captureId: newSpeakCapture(USER).captureId, rowId: 'other',
+        }],
+      },
+      result: undefined,
+    }))
+    resetLocalStore()
+    const history = await localServices.getCaptureHistory(USER)
+    assert.deepEqual(history.map(entry => [entry.id, entry.captureId]), [[conflict.id, undefined]])
+  })
+
+  it('orders captures by the newest visible task and keeps unlinked tasks in place', () => {
+    const entries = ['a', undefined, 'b', 'a', undefined].map(captureId => ({
+      captureId, calendarState: 'waiting' as const,
+    }))
+    const groups = groupCaptureHistory(entries)
+    assert.deepEqual(groups.map(group => group.captureId), ['a', undefined, 'b', undefined])
+    assert.deepEqual(groups[0].entries, [entries[0], entries[3]])
+  })
+
+  it('keeps hosted records separate even if they contain a capture ID', () => {
+    const input = { type: 'task', createdAt: NOW.toISOString(), captureId: newSpeakCapture(USER).captureId }
+    const history = captureHistory([{ ...input, id: 'a' }, { ...input, id: 'b' }], () => false, NOW)
+    assert.deepEqual(groupCaptureHistory(history).map(group => group.captureId), [undefined, undefined])
   })
 })

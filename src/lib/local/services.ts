@@ -686,9 +686,9 @@ export const localServices = {
 
   getCaptureHistory: async (userId: string, now = new Date()) => {
     const database = await loadLocalDatabase(userId)
-    const tasks = database.tasks.filter((row) => !row.deleted_at)
+    const tasks = database.tasks.filter((row) => row.user_id === userId && !row.deleted_at)
     const synced = inDeviceCalendar(database, tasks)
-    return captureHistory(tasks.map(rowToClient), (task) => synced.has(task.id), now)
+    return captureHistory(tasks.map(rowToClient), (task) => synced.has(task.id), now, database.captureLinks)
   },
 
   getHabitHistory: (userId: string, to: string, days = 30) =>
