@@ -1,4 +1,6 @@
-import { ReactNode } from 'react'
+import { ReactNode, useEffect } from 'react'
+import toast from 'react-hot-toast'
+import { monitorTranscripts } from './lib/local/transcripts'
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from './context/AuthContext'
 import Layout from './components/Layout'
@@ -106,6 +108,9 @@ function HomeGate() {
 }
 
 function App() {
+  useEffect(() => monitorTranscripts(() => {
+    toast.error('Could not check expired transcripts. Will retry.', { id: 'transcript-expiry' })
+  }), [])
   const { user, loading } = useAuth()
   const location = useLocation()
   const { modules, retry } = useSettings(Boolean(user) && location.pathname !== '/demo')

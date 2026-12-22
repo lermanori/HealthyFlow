@@ -371,6 +371,8 @@ test('the app starts in a Vite development browser without server-only module er
     assert.equal(sent.captureTasks, true)
     assert.equal(sent.model, 'gpt-5.4-mini')
     assert.deepEqual(sent.messages.map((message) => message.content), [spokenText], 'the server takes one dictation')
+    const keep = page.getByRole('checkbox', { name: /Keep this transcript/ })
+    assert.equal(await keep.isChecked(), false)
     const add = page.getByRole('button', { name: 'Add 3 to calendar' })
     assert.equal(await add.isDisabled(), true, 'a task without a day cannot be added')
     await page.getByRole('button', { name: 'Remove Not a task' }).click()
@@ -396,7 +398,27 @@ test('the app starts in a Vite development browser without server-only module er
         .map((task: { title: string; scheduled_date: string; start_time: string | null }) => [task.title, task.scheduled_date, task.start_time])
     }, '/src/lib/local/store.ts')
     assert.deepEqual(await storedTitles(), [], 'nothing is saved before approval')
+    // Simulate one interrupted save. The retry list survives without the raw
+    // transcript, even between the first write and the next render.
+    await page.evaluate(async path => {
+      const { taskService } = await import(path)
+      const addTask = taskService.addTask
+      taskService.addTask = async (...args: unknown[]) => {
+        const review = JSON.parse(localStorage.getItem('healthyflow:speak-review:browser-login-account')!)
+        if (review.draft !== '') throw new Error('Draft still persisted during approval')
+        if ((args[0] as { title: string }).title === 'Send invoice') {
+          taskService.addTask = addTask
+          throw new Error('Interrupted save')
+        }
+        return addTask(...args)
+      }
+    }, '/src/services/api.ts')
     await page.getByRole('button', { name: 'Add 2 to calendar' }).click()
+    await list.getByText('Interrupted save').waitFor({ timeout: 5_000 })
+    assert.equal((await storedTitles()).length, 1)
+    assert.ok(!await page.evaluate(text => JSON.stringify(localStorage).includes(text), spokenText))
+    assert.equal(await keep.count(), 0)
+    await page.getByRole('button', { name: 'Add 1 to calendar' }).click()
     await page.getByRole('button', { name: 'Speak again' }).waitFor()
     assert.deepEqual(await storedTitles(), [
       ['Call Danny', scheduledDate, '10:00'],
@@ -406,6 +428,10 @@ test('the app starts in a Vite development browser without server-only module er
     // Advance past the ten-second calendar confirmation window.
     await page.clock.fastForward(11_000)
     await page.getByRole('heading', { name: '2 saved.' }).waitFor({ timeout: 15_000 })
+    const hasTranscript = () => page.evaluate(async (path) =>
+      (await import(path)).transcripts.has('browser-login-account'), '/src/lib/local/transcripts.ts')
+    assert.equal(await hasTranscript(), false)
+    assert.ok(!await page.evaluate(text => JSON.stringify(localStorage).includes(text), spokenText))
     await shot('done')
     await page.getByRole('button', { name: 'Speak again' }).click()
     assert.equal(await dictation.inputValue(), '')
@@ -434,6 +460,53 @@ test('the app starts in a Vite development browser without server-only module er
     await detail.getByRole('heading', { name: 'Schedule task' }).waitFor()
     await detail.getByRole('button', { name: 'Close scheduling sheet' }).click()
     assert.equal((await storedTitles()).length, 2)
+    await page.getByRole('link', { name: 'Back', exact: true }).click()
+    await page.waitForURL('**/app/capture')
+    // #346: opt-in is per approval. Neither day replication, analytics nor any
+    // subsequent request receives the retained text (extraction ran already).
+    const privateText = 'private-sentinel-346 הכתבה'
+    await dictation.fill(privateText)
+    await continueButton.click()
+    await list.getByRole('button', { name: 'Remove Not a task' }).click()
+    await list.getByRole('button', { name: 'Remove Send invoice' }).click()
+    assert.equal(await keep.isChecked(), false)
+    await keep.check()
+    assert.equal(await hasTranscript(), false)
+    const leaks: string[] = []
+    page.on('request', request => {
+      if (request.postData()?.includes('private-sentinel-346') || request.url().includes('private-sentinel-346')) leaks.push('request')
+    })
+    page.on('console', message => {
+      if (message.text().includes('private-sentinel-346')) leaks.push('console')
+    })
+    await page.evaluate(async (path) => {
+      const { analytics } = await import(path)
+      const capture = analytics.capture.bind(analytics)
+      analytics.capture = (...args: unknown[]) => {
+        if (JSON.stringify(args).includes('private-sentinel-346')) throw new Error('Transcript in analytics')
+        return capture(...args)
+      }
+    }, '/src/lib/analytics/index.ts')
+    await page.getByRole('button', { name: 'Add 1 to calendar' }).click()
+    await page.getByRole('button', { name: 'Speak again' }).click()
+    assert.equal(await hasTranscript(), true)
+    assert.equal(await page.evaluate(async path => {
+      const day = await (await import(path)).loadLocalDatabase('browser-login-account')
+      return JSON.stringify([day, localStorage, sessionStorage]).includes('private-sentinel-346')
+    }, '/src/lib/local/store.ts'), false)
+    await page.getByRole('link', { name: 'History', exact: true }).click()
+    await history.getByRole('button', { name: /Capture · 1 task/ }).click()
+    await detail.getByText(/Transcript · only/).click()
+    await detail.getByText(privateText).waitFor()
+    const eraseAll = page.getByRole('button', { name: 'Erase all saved transcripts' })
+    await eraseAll.waitFor({ state: 'attached' })
+    await detail.getByRole('button', { name: 'Erase transcript' }).click()
+    await eraseAll.waitFor({ state: 'detached' })
+    assert.equal(await hasTranscript(), false)
+    assert.equal(await detail.getByText(privateText).count(), 0)
+    assert.equal((await storedTitles()).length, 3)
+    await detail.getByRole('button', { name: 'Close details' }).click()
+    assert.deepEqual(leaks, [])
     await page.getByRole('link', { name: 'Back', exact: true }).click()
     await page.waitForURL('**/app/capture')
     await page.getByRole('link', { name: 'Settings', exact: true }).click()

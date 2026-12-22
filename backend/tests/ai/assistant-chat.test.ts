@@ -1337,6 +1337,27 @@ describe('POST /api/ai/chat', () => {
     ])
   })
 
+  it.each([400, 200])('keeps echoed dictation out of diagnostics for invalid upstream replies (%i)', async status => {
+    const text = 'private-sentinel-346'
+    const log = jest.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const scope = nock('https://api.openai.com')
+        .post('/v1/chat/completions')
+        .reply(status, { error: { message: text } })
+      const response = await request(app)
+        .post('/api/ai/chat')
+        .set('Authorization', authHeader('chat-user-dictation'))
+        .send({ captureTasks: true, messages: [{ role: 'user', content: text }] })
+
+      expect(scope.isDone()).toBe(true)
+      expect(response.status).toBeGreaterThanOrEqual(400)
+      expect(JSON.stringify(log.mock.calls)).not.toContain(text)
+      expect(response.text).not.toContain(text)
+    } finally {
+      log.mockRestore()
+    }
+  })
+
   it('limits dictation to task proposals and preserves timed and untimed actions separately', async () => {
     const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', dateStyle: 'short' })
       .format(new Date())

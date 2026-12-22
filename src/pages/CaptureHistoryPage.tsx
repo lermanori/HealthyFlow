@@ -7,6 +7,7 @@ import { CAPTURE_HISTORY_DAYS, groupCaptureHistory, type CalendarState } from '.
 import { deviceCalendarService } from '../lib/deviceCalendar'
 import { isNativeIOS } from '../lib/native'
 import { readRememberedSessionUser } from '../lib/session'
+import { transcripts, TRANSCRIPTS_CHECKED } from '../lib/local/transcripts'
 import { whenLabel } from '../lib/speak'
 import {
   CALENDAR_INBOX_QUERY_KEY,
@@ -59,7 +60,67 @@ function TaskButton({ entry, onOpen }: { entry: CaptureHistoryEntry; onOpen: () 
 
 type Selection = { captureId: string; taskId?: string }
 
-function HistoryDetails({ entries, task, onSelect, onSchedule, onClose }: {
+function TranscriptControl({ owner, captureId }: { owner: string; captureId?: string }) {
+  const [value, setValue] = useState<string | boolean | null>(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    const current = () => readRememberedSessionUser()?.id === owner
+    let cancelled = false
+    function refresh() {
+      setValue(null)
+      if (!current() || busy || document.hidden) return
+      const result = captureId ? transcripts.read({ owner, captureId }) : transcripts.has(owner)
+      void result.then(next => {
+        if (!cancelled && current() && !document.hidden) setValue(next)
+      }).catch(() => {
+        if (!cancelled) setError('Could not check local transcripts.')
+      })
+    }
+    refresh()
+    window.addEventListener(TRANSCRIPTS_CHECKED, refresh)
+    return () => {
+      cancelled = true
+      window.removeEventListener(TRANSCRIPTS_CHECKED, refresh)
+    }
+  }, [owner, captureId, busy])
+
+  async function erase() {
+    if (readRememberedSessionUser()?.id !== owner || busy) return
+    if (!captureId && !window.confirm('Erase all your saved transcripts on this device? Your tasks will stay.')) return
+    setBusy(true)
+    setError('')
+    try {
+      await transcripts.erase(owner, captureId)
+      window.dispatchEvent(new Event(TRANSCRIPTS_CHECKED))
+    } catch {
+      setError('Could not erase transcripts. Try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!value && !error) return null
+  return (
+    <div className="mt-2 text-sm">
+      {typeof value === 'string' && (
+        <details className="mt-2 rounded-xl bg-sunken p-3">
+          <summary className="cursor-pointer font-medium">Transcript · only on this device</summary>
+          <p dir="auto" className="mt-2 whitespace-pre-wrap break-words">{value}</p>
+        </details>
+      )}
+      {error && <p role="alert" className="text-state-danger">{error}</p>}
+      <button type="button" className="min-h-11 font-medium text-state-danger" disabled={busy} onClick={() => void erase()}>
+        {captureId ? 'Erase transcript' : 'Erase all saved transcripts'}
+      </button>
+    </div>
+  )
+}
+
+function HistoryDetails({ owner, captureId, entries, task, onSelect, onSchedule, onClose }: {
+  owner: string
+  captureId: string
   entries: CaptureHistoryEntry[]
   task?: CaptureHistoryEntry
   onSelect: (entry?: CaptureHistoryEntry) => void
@@ -96,6 +157,7 @@ function HistoryDetails({ entries, task, onSelect, onSchedule, onClose }: {
       ) : (
         <>
           <p className="text-sm text-ink-muted">Last added {addedLabel(entries[0])}</p>
+          <TranscriptControl owner={owner} captureId={captureId} />
           <ul aria-label="Tasks from this capture" className="mt-2 divide-y divide-line">
             {entries.map(entry => (
               <li key={entry.id}><TaskButton entry={entry} onOpen={() => onSelect(entry)} /></li>
@@ -187,6 +249,7 @@ function HistorySession({ owner }: { owner: string }) {
       <header className="space-y-1">
         <h1 id="history-heading" className="text-3xl font-semibold tracking-tight text-ink">History</h1>
         <p className="text-sm text-ink-muted">What you added in the last {CAPTURE_HISTORY_DAYS} days.</p>
+        <TranscriptControl owner={owner} />
       </header>
 
       {needsAccess && (
@@ -236,7 +299,7 @@ function HistorySession({ owner }: { owner: string }) {
       </ul>
 
       {selection && selected && (!selection.taskId || task) && (
-        <HistoryDetails key={task?.id ?? 'capture'} entries={selected.entries} task={task}
+        <HistoryDetails owner={owner} captureId={selection.captureId} key={task?.id ?? selection.captureId} entries={selected.entries} task={task}
           onSelect={entry => setSelection({ captureId: selection.captureId, taskId: entry?.id })}
           onSchedule={openSchedule} onClose={() => setSelection(null)} />
       )}

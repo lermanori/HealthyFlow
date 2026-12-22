@@ -1,6 +1,8 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { accountService, authService } from '../services/api'
+import { transcripts } from '../lib/local/transcripts'
+import { storeSpeakReview } from '../lib/speak'
 import { analytics } from '../lib/analytics'
 import { connectPurchases } from '../lib/purchases'
 import {
@@ -660,6 +662,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Deleting the account has to take the day with it. For a Guest this file is
     // the only copy there has ever been, so leaving it behind would both lie about
     // the deletion and block the next session on this device.
+    if (user) {
+      try {
+        storeSpeakReview(localStorage, user.id, null)
+      } catch {
+        toast.error('Could not erase the local draft.')
+      }
+      void transcripts.erase(user.id).catch(() => toast.error('Could not erase local transcripts.'))
+    }
     void clearLocalDay(user?.id).catch((error) => {
       console.error('[local] could not erase the day on this device:', error)
     })

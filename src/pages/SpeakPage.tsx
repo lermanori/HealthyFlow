@@ -2,10 +2,13 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
 import { ArrowRight, CalendarCheck, Check, History as HistoryIcon, Loader2, Mic, Settings, Square, X } from 'lucide-react'
+import toast from 'react-hot-toast'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import AiConsentDialog from '../components/AiConsentDialog'
 import PaywallSheet from '../components/PaywallSheet'
+import { readRememberedSessionUser } from '../lib/session'
+import { transcripts, TRANSCRIPTS_CHANGED } from '../lib/local/transcripts'
 import { analytics } from '../lib/analytics'
 import type { PaywallTrigger } from '../lib/analytics/types'
 import { purchasesAvailable } from '../lib/purchases'
@@ -110,7 +113,9 @@ export default function SpeakPage() {
 function SpeakSession({ owner }: { owner: string }) {
   const queryClient = useQueryClient()
   const [language] = useDictationLanguage()
-  const [initial] = useState(() => loadSpeakReview(localStorage, owner))
+  const { isDemoSession } = useAuth()
+  const [keepText, setKeepText] = useState(false)
+  const [initial, setInitial] = useState(() => loadSpeakReview(localStorage, owner))
   const [capture, setCapture] = useState(() => initial
     ? { owner, captureId: initial.captureId, timezone: initial.timezone }
     : newSpeakCapture(owner))
@@ -120,7 +125,7 @@ function SpeakSession({ owner }: { owner: string }) {
   })
   const [restoreAttempt, setRestoreAttempt] = useState(0)
   const saving = useRef(false)
-  const [draft, setDraft] = useState(initial?.draft ?? '')
+  const [draft, setDraft] = useState(initial?.rows.some(row => row.savedId) ? '' : initial?.draft ?? '')
   const [rows, setRows] = useState<Row[]>(initial?.rows ?? [])
   const [editing, setEditing] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -166,18 +171,24 @@ function SpeakSession({ owner }: { owner: string }) {
           return { ...row, error: errorText(error, 'Could not recover this task.') }
         }
       })
+      // A previous build could leave a full draft behind after a partial save.
+      if (restored.some(row => row.savedId)) {
+        setDraft('')
+        clearTranscript()
+        setInitial(null)
+      }
       setRows(restored)
       setPhase(restored.every(row => row.savedId) ? 'done' : 'review')
     }).catch(error => {
       if (!cancelled) setNotice(errorText(error, 'Could not check saved tasks.'))
     })
     return () => { cancelled = true }
-  }, [initial, owner, phase, restoreAttempt])
+  }, [initial, owner, phase, restoreAttempt, clearTranscript])
 
   // What was said and the unsaved list outlive this screen and a restart (#335).
   const hasStoredDraft = useRef(Boolean(initial))
   useEffect(() => {
-    if (phase === 'restoring') return
+    if (phase === 'restoring' || readRememberedSessionUser()?.id !== owner) return
     const kept = phase === 'review' || phase === 'saving' ? { draft, rows }
       : phase !== 'done' && draft.trim() ? { draft, rows: [] }
       : null
@@ -354,8 +365,33 @@ function SpeakSession({ owner }: { owner: string }) {
   }
 
   async function saveList() {
+    if (readRememberedSessionUser()?.id !== owner) {
+      setNotice('Review closed. Open it again to continue.')
+      return
+    }
+    // Scrub synchronously before even requesting Calendar. A crash or partial
+    // save can resume the exact rows, without retaining or re-saving the words.
+    try {
+      storeSpeakReview(localStorage, owner, { ...capture, draft: '', rows })
+    } catch {
+      setNotice('Could not clear your draft. Free up space and try again.')
+      return
+    }
+    setInitial(null)
+    setDraft('')
+    clearTranscript()
+    setKeepText(false)
     setEditing(null)
     setPhase('saving')
+    if (keepText && draft.trim() && !isDemoSession && localDayUser() === owner) {
+      try {
+        await transcripts.keep({ ...capture, draft })
+        window.dispatchEvent(new Event(TRANSCRIPTS_CHANGED))
+      } catch {
+        toast.error('Could not keep the transcript. Saving tasks only.')
+      }
+      if (!active.current || readRememberedSessionUser()?.id !== owner) return
+    }
     const { rows: next, calendarConnected } = await saveReviewedTasks(rows, {
       connectCalendar: async () => !isNativeIOS || await connectCalendar(),
       save: async (row) => {
@@ -390,6 +426,7 @@ function SpeakSession({ owner }: { owner: string }) {
 
   function startOver() {
     dictated.current = false
+    setKeepText(false)
     clearTranscript()
     setCapture(newSpeakCapture(owner))
     setDraft('')
@@ -404,8 +441,10 @@ function SpeakSession({ owner }: { owner: string }) {
   function remove(id: string) {
     const next = rows.filter((row) => row.id !== id)
     setRows(next)
-    if (next.length === 0) setPhase('speak')
-    else if (next.every((row) => row.savedId)) setPhase('done')
+    if (next.length === 0) {
+      setKeepText(false)
+      setPhase('speak')
+    } else if (next.every((row) => row.savedId)) setPhase('done')
   }
 
   const unsaved = rows.filter((row) => !row.savedId)
@@ -530,10 +569,17 @@ function SpeakSession({ owner }: { owner: string }) {
               </li>
             ))}
           </ul>
+          {draft.trim() && !isDemoSession && localDayUser() === owner && (
+            <label className="mt-2 flex min-h-11 items-center gap-3 text-sm text-ink">
+              <input type="checkbox" className="h-5 w-5 shrink-0 accent-accent" checked={keepText}
+                disabled={phase === 'saving'} onChange={event => setKeepText(event.target.checked)} />
+              Keep this transcript on this device for 30 days
+            </label>
+          )}
           <button type="button" onClick={() => void addToCalendar()} disabled={!canAdd || phase === 'saving'} className="btn-primary mt-4 min-h-14 w-full flex-none text-base font-semibold disabled:opacity-50">
             {phase === 'saving' ? 'Adding…' : `Add ${unsaved.length} to calendar`}
           </button>
-          <button type="button" onClick={() => setPhase('speak')} disabled={phase === 'saving' || saved.length > 0} className="mt-1 min-h-11 flex-none text-sm font-medium text-ink-muted disabled:invisible">
+          <button type="button" onClick={() => { setKeepText(false); setPhase('speak') }} disabled={phase === 'saving' || saved.length > 0 || !draft} className="mt-1 min-h-11 flex-none text-sm font-medium text-ink-muted disabled:invisible">
             Back to what I said
           </button>
         </div>

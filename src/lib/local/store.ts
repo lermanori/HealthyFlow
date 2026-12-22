@@ -48,14 +48,6 @@ export const LEGACY_DOCUMENT_NAME = 'healthyflow-day.json'
 export function documentName(userId: string): string {
   return `healthyflow-day-${userId}.json`
 }
-/**
- * `Directory.Data` is `Library/NoCloud` on iOS: it survives app updates and is
- * excluded from iCloud backup. Excluded is the deliberate half — cross-device is
- * what the Cloud subscription sells, so a Guest's day reaching a second device
- * for free would be the product giving itself away.
- */
-const DOCUMENT_DIRECTORY = Directory.Data
-
 const nullableString = z.string().nullable().default(null)
 const nullableNumber = z.number().nullable().default(null)
 
@@ -279,37 +271,42 @@ export type LocalStoreDriver = {
 const isDayDocument = (name: string) =>
   name === LEGACY_DOCUMENT_NAME || (name.startsWith('healthyflow-day-') && name.endsWith('.json'))
 
-export const capacitorFilesystemDriver: LocalStoreDriver = {
-  read: async (name) => {
-    // Existence is checked by listing the directory rather than by catching the
-    // read error, so "no document yet" is never confused with "the read broke".
-    const listing = await Filesystem.readdir({ path: '', directory: DOCUMENT_DIRECTORY })
-    if (!listing.files.some((entry) => entry.name === name)) return null
-    const file = await Filesystem.readFile({
-      path: name,
-      directory: DOCUMENT_DIRECTORY,
-      encoding: Encoding.UTF8,
-    })
-    return typeof file.data === 'string' ? file.data : await file.data.text()
-  },
-  write: async (name, contents) => {
-    await Filesystem.writeFile({
-      path: name,
-      directory: DOCUMENT_DIRECTORY,
-      encoding: Encoding.UTF8,
-      data: contents,
-    })
-  },
-  remove: async (name) => {
-    const listing = await Filesystem.readdir({ path: '', directory: DOCUMENT_DIRECTORY })
-    if (!listing.files.some((entry) => entry.name === name)) return
-    await Filesystem.deleteFile({ path: name, directory: DOCUMENT_DIRECTORY })
-  },
-  list: async () => {
-    const listing = await Filesystem.readdir({ path: '', directory: DOCUMENT_DIRECTORY })
-    return listing.files.map((entry) => entry.name).filter(isDayDocument)
-  },
+export function filesystemDriver(directory: Directory, matches: (name: string) => boolean): LocalStoreDriver {
+  return {
+    read: async (name) => {
+      // Existence is checked by listing the directory rather than by catching the
+      // read error, so "no document yet" is never confused with "the read broke".
+      const listing = await Filesystem.readdir({ path: '', directory })
+      if (!listing.files.some((entry) => entry.name === name)) return null
+      const file = await Filesystem.readFile({
+        path: name,
+        directory,
+        encoding: Encoding.UTF8,
+      })
+      return typeof file.data === 'string' ? file.data : await file.data.text()
+    },
+    write: async (name, contents) => {
+      await Filesystem.writeFile({
+        path: name,
+        directory,
+        encoding: Encoding.UTF8,
+        data: contents,
+      })
+    },
+    remove: async (name) => {
+      const listing = await Filesystem.readdir({ path: '', directory })
+      if (!listing.files.some((entry) => entry.name === name)) return
+      await Filesystem.deleteFile({ path: name, directory })
+    },
+    list: async () => {
+      const listing = await Filesystem.readdir({ path: '', directory })
+      return listing.files.map((entry) => entry.name).filter(matches)
+    },
+  }
 }
+
+// Keep the existing day path for installed apps. On iOS Data maps to Documents.
+export const capacitorFilesystemDriver = filesystemDriver(Directory.Data, isDayDocument)
 
 /**
  * An in-process driver, for tests and for the day core's own unit coverage.

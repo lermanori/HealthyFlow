@@ -6,6 +6,8 @@ const config: CapacitorConfig = {
   webDir: 'dist',
   backgroundColor: '#16181C',
   ios: {
+    // Native bridge debug output can include speech events and filesystem payloads.
+    loggingBehavior: 'none',
     backgroundColor: '#16181C',
     // CSS owns the status-bar and home-indicator safe areas. Automatic WebView
     // insets would reserve the same space twice.

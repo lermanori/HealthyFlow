@@ -878,20 +878,21 @@ async function rawToolCall(
       body: JSON.stringify(body),
     })
     if (!res.ok) {
-      const body = await res.text().catch(() => '')
-      console.error('OpenAI upstream error:', res.status, res.statusText, body)
+      // Upstream diagnostics can echo the user's dictation.
+      await res.body?.cancel().catch(() => undefined)
+      console.error('OpenAI upstream error:', res.status)
       // OpenAI refused the request with an error status; a refused request is not billed.
       return { ok: false, code: 'upstream', message: `Upstream ${res.status}`, usage: ZERO_USAGE }
     }
     const data = (await res.json()) as OpenAIChatResponse
     const message = data.choices?.[0]?.message
     if (!message) {
-      console.error('OpenAI tool response missing message:', data)
+      console.error('OpenAI tool response missing message')
       return { ok: false, code: 'invalid_response', message: 'Missing message', usage: reportedUsage(data.usage) }
     }
     return { ok: true, value: message, usage: reportedUsage(data.usage) ?? undefined }
-  } catch (e) {
-    console.error('OpenAI tool call threw:', e)
+  } catch {
+    console.error('OpenAI tool request or response failed')
     // No answer arrived, so what OpenAI spent cannot be known.
     return { ok: false, code: 'upstream', message: 'Network error', usage: null }
   }
@@ -970,7 +971,7 @@ export const Openai = {
       if (error instanceof UnpricedModelError) {
         return { ok: false, code: 'unpriced_model', message: 'AI model pricing is not configured' }
       }
-      console.error('AI billing authorization failed:', error)
+      console.error('AI tool billing authorization failed')
       return { ok: false, code: 'billing_error', message: 'AI billing failed' }
     }
 
@@ -1054,11 +1055,7 @@ export const Openai = {
           })
         } catch (error) {
           const message = toolExecutionErrorMessage(error)
-          console.error('OpenAI tool execution failed:', {
-            tool: name,
-            message,
-            error,
-          })
+          console.error('OpenAI tool execution failed:', { tool: tool.name })
           if (error instanceof RecoverableToolError) {
             // Let the model correct itself within the turn (e.g. re-list Items
             // and retry with a real id) instead of aborting.

@@ -1,3 +1,9 @@
+### 2026-12-22 12:01 — `feat/healthyflow-1.5.0`
+
+Speak clears draft text before saving tasks and offers per-capture local retention for 30 days (#346). History can erase one or all saved transcripts independently of tasks, and expiry runs across owners on startup and resume. The iOS bridge and AI tool diagnostics no longer log payloads. All 539 frontend and 1,042 non-live backend tests passed along with both typechecks and the web build, with physical iPhone verification pending.
+
+---
+
 ### 2026-12-22 11:49 — `feat/healthyflow-1.5.0`
 
 History groups recent tasks by verified local capture links and opens each task and its source in either direction (#345). Older and ambiguous records stay separate with their calendar actions intact. All 535 frontend tests passed, including partial-save recovery and Chromium navigation, along with typecheck and build. Physical iPhone verification remains pending.
